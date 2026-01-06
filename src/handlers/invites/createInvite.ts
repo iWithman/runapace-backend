@@ -76,8 +76,34 @@ export const handler = async (event: any) => {
     );
 
     if (existingInvite.Item && existingInvite.Item.status === "pending") {
-      return conflict("Invite already pending for this email", event);
+      const i: any = existingInvite.Item;
+      const errorResponse = {
+          error: "CONFLICT",
+          message: "Invite already pending for this email",
+          invite: {
+            inviteId: i.inviteId ?? null,
+            clubId: i.clubId ?? clubId,
+            role: i.role ?? null,
+            status: i.status ?? "pending",
+            createdAt: i.createdAt ?? null,
+            expiresAt: i.expiresAt ?? null,
+            club: {
+              clubId: i.clubId ?? clubId,
+              name: i.clubName ?? null,
+              homeCity: i.clubHomeCity ?? null,
+              imageKey: i.clubImageKey ?? null,
+              imageUrl: i.clubImageUrl ?? null
+            },
+            invitedBy: {
+              userId: i.invitedByUserId ?? i.createdByUserId ?? null,
+              displayName: i.invitedByDisplayName ?? null,
+              avatarKey: i.invitedByAvatarKey ?? null
+            }
+          }
+        }
+      return json(409, errorResponse, event);     
     }
+
 
     const invitedUser = await findUserByEmailLower(emailLower);
 
