@@ -1,0 +1,85 @@
+import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
+import { ddb } from "../../db/dynamo";
+import { requireAuth } from "../../middleware/requireAuth";
+import { json, errorJson } from "../../middleware/http";
+import { postPK, postLikesPK, postLikesSK } from "../../db/keys";
+import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
+import { chunk } from "../../utils/batch";
+
+export const handler = async (event: any) => {
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
+
+    const clubId = event?.pathParameters?.clubId as string;
+    if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
+
+    const limit = parseLimit(event?.queryStringParameters?.limit, 20, 50);
+    const cursor = decodeCursor(event?.queryStringParameters?.cursor);
+
+    const q = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.POSTS_TABLE!,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: { ":pk": postPK(clubId) },
+        Limit: limit,
+        ExclusiveStartKey: cursor,
+        ScanIndexForward: false
+      })
+    );
+
+    const posts = (q.Items ?? []) as any[];
+    const postIds = posts.map((p) => p.postId).filter(Boolean);
+
+    const likedSet = new Set<string>();
+
+    for (const group of chunk(postIds, 100)) {
+      const res = await ddb.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [process.env.POST_LIKES_TABLE!]: {
+              Keys: group.map((postId) => ({
+                PK: postLikesPK(postId),
+                SK: postLikesSK(authed.userId)
+              }))
+            }
+          }
+        })
+      );
+
+      const likes = (res.Responses?.[process.env.POST_LIKES_TABLE!] ?? []) as any[];
+      for (const l of likes) {
+        const pid = l.postId || l.PK?.replace("POST#", "");
+        if (pid) likedSet.add(pid);
+      }
+    }
+
+    const items = posts.map((p) => ({
+      postId: p.postId,
+      clubId: p.clubId,
+      content: p.content,
+      mediaUrls: p.mediaUrls ?? [],
+      createdAt: p.createdAt,
+      author: {
+        id: p.authorUserId,
+        name: p.authorDisplayName ?? null,
+        avatarUrl: p.authorAvatarUrl ?? null,
+      },
+      likeCount: p.likeCount ?? 0,
+      commentCount: p.commentCount ?? 0,
+      likedByMe: likedSet.has(p.postId)
+    }));
+
+    return json(
+      200,
+      {
+        items,
+        nextCursor: encodeCursor(q.LastEvaluatedKey)
+      },
+      event
+    );
+  } catch (err) {
+    console.error("listPosts error:", err);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to list posts", event);
+  }
+};

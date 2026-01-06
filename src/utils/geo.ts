@@ -1,0 +1,142 @@
+const BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz";
+const BITS = [16, 8, 4, 2, 1];
+
+export const haversineMiles = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const R = 3958.7613; 
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+};
+
+export const geohashEncode = (lat: number, lon: number, precision: number) => {
+  let idx = 0;
+  let bit = 0;
+  let evenBit = true;
+  let geohash = "";
+
+  let latMin = -90,
+    latMax = 90;
+  let lonMin = -180,
+    lonMax = 180;
+
+  while (geohash.length < precision) {
+    if (evenBit) {
+      const mid = (lonMin + lonMax) / 2;
+      if (lon >= mid) {
+        idx |= BITS[bit];
+        lonMin = mid;
+      } else {
+        lonMax = mid;
+      }
+    } else {
+      const mid = (latMin + latMax) / 2;
+      if (lat >= mid) {
+        idx |= BITS[bit];
+        latMin = mid;
+      } else {
+        latMax = mid;
+      }
+    }
+
+    evenBit = !evenBit;
+
+    if (bit < 4) {
+      bit++;
+    } else {
+      geohash += BASE32[idx];
+      bit = 0;
+      idx = 0;
+    }
+  }
+
+  return geohash;
+};
+
+type Bounds = { latMin: number; latMax: number; lonMin: number; lonMax: number };
+
+const geohashBounds = (hash: string): Bounds => {
+  let evenBit = true;
+  let latMin = -90,
+    latMax = 90;
+  let lonMin = -180,
+    lonMax = 180;
+
+  for (const c of hash) {
+    const cd = BASE32.indexOf(c);
+    for (let maskIdx = 0; maskIdx < 5; maskIdx++) {
+      const mask = BITS[maskIdx];
+      if (evenBit) {
+        const mid = (lonMin + lonMax) / 2;
+        if (cd & mask) lonMin = mid;
+        else lonMax = mid;
+      } else {
+        const mid = (latMin + latMax) / 2;
+        if (cd & mask) latMin = mid;
+        else latMax = mid;
+      }
+      evenBit = !evenBit;
+    }
+  }
+
+  return { latMin, latMax, lonMin, lonMax };
+};
+
+const boundsCenter = (b: Bounds) => ({
+  lat: (b.latMin + b.latMax) / 2,
+  lon: (b.lonMin + b.lonMax) / 2,
+});
+
+export const geoPrefixLengthForRadiusMiles = (radiusMiles: number) => {
+  if (radiusMiles <= 3) return 6;
+  if (radiusMiles <= 10) return 5;
+  if (radiusMiles <= 30) return 4;
+  return 3;
+};
+
+export const geoPrefixesCoveringRadius = (lat: number, lon: number, radiusMiles: number) => {
+  const prefixLen = geoPrefixLengthForRadiusMiles(radiusMiles);
+  const center = geohashEncode(lat, lon, prefixLen);
+
+  const b = geohashBounds(center);
+  const c = boundsCenter(b);
+
+  const latStep = (b.latMax - b.latMin);
+  const lonStep = (b.lonMax - b.lonMin);
+
+  const hashes = new Set<string>();
+
+  const add = (la: number, lo: number) => hashes.add(geohashEncode(la, lo, prefixLen));
+
+  add(lat, lon);
+
+  add(c.lat + latStep, c.lon);
+  add(c.lat - latStep, c.lon);
+  add(c.lat, c.lon + lonStep);
+  add(c.lat, c.lon - lonStep);
+
+  add(c.lat + latStep, c.lon + lonStep);
+  add(c.lat + latStep, c.lon - lonStep);
+  add(c.lat - latStep, c.lon + lonStep);
+  add(c.lat - latStep, c.lon - lonStep);
+
+  return Array.from(hashes).map((h) => `GEO#${h}`);
+};
+
+
+export const toClubCardDTO = (item: any) => ({
+  clubId: item.clubId,
+  name: item.name,
+  city: item.city,
+  about: item.about ?? "",
+  imageKey: item.imageKey ?? null,
+  memberCount: item.memberCount ?? 0,
+  allowMemberPosts: !!item.allowMemberPosts,
+  visibility: (item.visibility ?? "public") as "public" | "private",
+  createdAt: item.createdAt,
+  updatedAt: item.updatedAt
+});

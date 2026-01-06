@@ -1,0 +1,136 @@
+import { GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { nanoid } from "nanoid";
+import { ddb } from "../../db/dynamo";
+import {
+  invitePK,
+  inviteEmailSK,
+  inviteEmailGsiPK,
+  inviteEmailGsiSK,
+  clubMembersPK,
+  clubMembersSK,
+  clubPK,
+  userPK
+} from "../../db/keys";
+import { requireAuth } from "../../middleware/requireAuth";
+import { forbidden, json, conflict, errorJson, notFound } from "../../middleware/http";
+import { validateBody } from "../../middleware/validate";
+import { createInviteSchema } from "../../schemas/invite.schema";
+import { requireRole } from "../../services/authzService";
+import { nowISO } from "../../utils/now";
+
+const findUserByEmailLower = async (emailLower: string) => {
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: process.env.USERS_TABLE!,
+      IndexName: "GSI1",
+      KeyConditionExpression: "GSI1PK = :pk",
+      ExpressionAttributeValues: {
+        ":pk": `EMAIL#${emailLower}`
+      },
+      Limit: 1
+    })
+  );
+
+  return (res.Items || [])[0] as any | undefined;
+};
+
+export const handler = async (event: any) => {
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
+
+    const clubId = event.pathParameters?.clubId as string;
+    if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
+
+    const authz = await requireRole(clubId, authed.userId, ["owner", "admin"]);
+    if (!authz.ok) return forbidden("Requires owner/admin", event);
+
+    const body = await validateBody(event, createInviteSchema);
+    if ((body as any).statusCode) return body;
+
+    const createdAt = nowISO();
+    const emailLower = body.email.toLowerCase();
+
+    const clubRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.CLUBS_TABLE!,
+        Key: { PK: clubPK(clubId) }
+      })
+    );
+    const club = clubRes.Item as any;
+    if (!club) return notFound("Club not found", event);
+
+    const inviterRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.USERS_TABLE!,
+        Key: { PK: userPK(authed.userId) }
+      })
+    );
+    const inviter = inviterRes.Item as any | undefined;
+
+    const existingInvite = await ddb.send(
+      new GetCommand({
+        TableName: process.env.CLUB_INVITES_TABLE!,
+        Key: { PK: invitePK(clubId), SK: inviteEmailSK(emailLower) }
+      })
+    );
+
+    if (existingInvite.Item && existingInvite.Item.status === "pending") {
+      return conflict("Invite already pending for this email", event);
+    }
+
+    const invitedUser = await findUserByEmailLower(emailLower);
+
+    if (invitedUser?.userId) {
+      const mem = await ddb.send(
+        new GetCommand({
+          TableName: process.env.CLUB_MEMBERS_TABLE!,
+          Key: { PK: clubMembersPK(clubId), SK: clubMembersSK(invitedUser.userId) }
+        })
+      );
+
+      if (mem.Item) {
+        return conflict("That user is already a member of this club", event);
+      }
+    }
+
+    const inviteId = nanoid();
+
+    await ddb.send(
+      new PutCommand({
+        TableName: process.env.CLUB_INVITES_TABLE!,
+        Item: {
+          PK: invitePK(clubId),
+          SK: inviteEmailSK(emailLower),
+
+          inviteId,
+          clubId,
+          emailLower,
+          role: body.role,
+          status: "pending",
+          createdAt,
+          expiresAt: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 14,
+
+          GSI1PK: inviteEmailGsiPK(emailLower),
+          GSI1SK: inviteEmailGsiSK(createdAt),
+
+          createdByUserId: authed.userId,
+
+          clubName: club.name ?? null,
+          clubHomeCity: club.homeCity ?? club.city ?? null,
+          clubImageKey: club.imageKey ?? null,
+          clubImageUrl: club.imageUrl ?? null,
+
+          invitedByUserId: authed.userId,
+          invitedByDisplayName: inviter?.displayName ?? null,
+          invitedByAvatarKey: inviter?.avatarKey ?? null
+        }
+      })
+    );
+
+    return json(201, { inviteId }, event);
+  } catch (err) {
+    console.error("createInvite error:", err);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to create invite", event);
+  }
+};

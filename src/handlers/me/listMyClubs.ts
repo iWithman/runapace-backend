@@ -1,0 +1,87 @@
+import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
+import { ddb } from "../../db/dynamo";
+import { requireAuth } from "../../middleware/requireAuth";
+import { json, errorJson } from "../../middleware/http";
+import { clubMembersGsiPK, clubMembersGsiSK, clubPK } from "../../db/keys";
+import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
+import { chunk } from "../../utils/batch";
+
+function parseClubIdFromClubSk(sk: string) {
+  return sk?.startsWith("CLUB#") ? sk.slice("CLUB#".length) : sk;
+}
+
+export const handler = async (event: any) => {
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
+
+    const limit = parseLimit(event?.queryStringParameters?.limit, 20, 50);
+    const cursor = decodeCursor(event?.queryStringParameters?.cursor);
+
+    const q = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.CLUB_MEMBERS_TABLE!,
+        IndexName: "GSI1",
+        KeyConditionExpression: "GSI1PK = :pk",
+        ExpressionAttributeValues: {
+          ":pk": clubMembersGsiPK(authed.userId)
+        },
+        Limit: limit,
+        ExclusiveStartKey: cursor
+      })
+    );
+
+    const memberships = (q.Items ?? []) as any[];
+
+    const clubIds = memberships
+      .map((m) => {
+        if (m.clubId) return m.clubId;
+        const sk = m.GSI1SK || m.SK;
+        return parseClubIdFromClubSk(sk);
+      })
+      .filter(Boolean);
+
+    const clubMap = new Map<string, any>();
+
+    for (const group of chunk(clubIds, 100)) {
+      const res = await ddb.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [process.env.CLUBS_TABLE!]: {
+              Keys: group.map((clubId) => ({ PK: clubPK(clubId) }))
+            }
+          }
+        })
+      );
+
+      const clubs = (res.Responses?.[process.env.CLUBS_TABLE!] ?? []) as any[];
+      for (const c of clubs) clubMap.set(c.clubId || c.PK?.replace("CLUB#", ""), c);
+    }
+
+    const items = memberships.map((m) => {
+      const clubId = m.clubId || parseClubIdFromClubSk(m.GSI1SK || m.SK);
+      const club = clubMap.get(clubId) || {};
+      return {
+        clubId,
+        name: club.name ?? null,
+        homeCity: club.homeCity ?? club.city ?? null,
+        imageUrl: club.imageUrl ?? null,
+        imageKey: club.imageKey ?? null,
+        memberCount: club.memberCount ?? 0,
+        myRole: m.role ?? "member"
+      };
+    });
+
+    return json(
+      200,
+      {
+        items,
+        nextCursor: encodeCursor(q.LastEvaluatedKey)
+      },
+      event
+    );
+  } catch (err: any) {
+    console.error("listMyClubs error", err);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to list my clubs", event);
+  }
+};

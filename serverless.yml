@@ -1,0 +1,669 @@
+# "org" ensures this Service is used with the correct Serverless Framework Access Key.
+org: iwithman
+# "app" enables Serverless Framework Dashboard features and sharing them with other Services.
+app: run-n-clubs
+service: run-n-clubs-api
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  stage: ${opt:stage, 'dev'}
+
+  httpApi:
+    cors: true
+    authorizers:
+      cognitoJwt:
+        type: jwt
+        identitySource: $request.header.Authorization
+        issuerUrl: https://cognito-idp.${self:provider.region}.amazonaws.com/${self:custom.cognito.poolId}
+        audience:
+          - ${self:custom.cognito.clientId}
+
+  environment:
+    STAGE: ${self:provider.stage}
+    MY_FRONTEND_URL: ${env:MY_FRONTEND_URL}
+    USERS_TABLE: ${self:service}-Users-${self:provider.stage}
+    CLUBS_TABLE: ${self:service}-Clubs-${self:provider.stage}
+    CLUB_MEMBERS_TABLE: ${self:service}-ClubMembers-${self:provider.stage}
+    CLUB_INVITES_TABLE: ${self:service}-ClubInvites-${self:provider.stage}
+
+    POSTS_TABLE: ${self:service}-Posts-${self:provider.stage}
+    POST_LIKES_TABLE: ${self:service}-PostLikes-${self:provider.stage}
+    COMMENTS_TABLE: ${self:service}-Comments-${self:provider.stage}
+
+    EVENTS_TABLE: ${self:service}-Events-${self:provider.stage}
+    EVENT_RSVPS_TABLE: ${self:service}-EventRsvps-${self:provider.stage}
+
+    SAVED_CLUBS_TABLE: ${self:service}-SavedClubs-${self:provider.stage}
+
+    UPLOAD_BUCKET: ${self:service}-uploads-${self:provider.stage}
+    COUNTERS_TABLE: ${self:service}-Counters-${self:provider.stage}
+
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:BatchGetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:Scan
+            - dynamodb:TransactWriteItems
+          Resource: "*"
+
+        - Effect: Allow
+          Action:
+            - s3:PutObject
+            - s3:GetObject
+          Resource:
+            - arn:aws:s3:::${self:provider.environment.UPLOAD_BUCKET}/*
+
+        - Effect: Allow
+          Action:
+            - s3:ListBucket
+          Resource:
+            - arn:aws:s3:::${self:provider.environment.UPLOAD_BUCKET}
+
+plugins:
+  - serverless-offline
+
+custom:
+  cognito:
+    poolId: ${env:COGNITO_POOL_ID}
+    clientId: ${env:COGNITO_CLIENT_ID}
+
+# Serverless v4 build (no serverless-esbuild plugin)
+build:
+  esbuild:
+    bundle: true
+    minify: false
+    sourcemap: true
+    platform: node
+    target: node20
+
+functions:
+  getMe:
+    handler: src/handlers/me/getMe.handler
+    events:
+      - httpApi:
+          path: /me
+          method: GET
+          authorizer: cognitoJwt
+
+  patchMe:
+    handler: src/handlers/me/patchMe.handler
+    events:
+      - httpApi:
+          path: /me
+          method: PATCH
+          authorizer: cognitoJwt
+
+  listMyClubs:
+    handler: src/handlers/me/listMyClubs.handler
+    events:
+      - httpApi:
+          path: /me/clubs
+          method: GET
+          authorizer: cognitoJwt
+
+  listMySaved:
+    handler: src/handlers/me/listMySaved.handler
+    events:
+      - httpApi:
+          path: /me/saved
+          method: GET
+          authorizer: cognitoJwt
+
+  listMyInvites:
+    handler: src/handlers/me/listMyInvites.handler
+    events:
+      - httpApi:
+          path: /me/invites
+          method: GET
+          authorizer: cognitoJwt
+
+  # -------------------
+  # CLUBS
+  # -------------------
+  nearbyClubs:
+    handler: src/handlers/clubs/nearbyClubs.handler
+    events:
+      - httpApi:
+          path: /clubs/nearby
+          method: GET
+
+  listClubs:
+    handler: src/handlers/clubs/listClubs.handler
+    events:
+      - httpApi:
+          path: /clubs
+          method: GET
+
+  getClub:
+    handler: src/handlers/clubs/getClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}
+          method: GET
+
+  createClub:
+    handler: src/handlers/clubs/createClub.handler
+    events:
+      - httpApi:
+          path: /clubs
+          method: POST
+          authorizer: cognitoJwt
+
+  patchClub:
+    handler: src/handlers/clubs/patchClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}
+          method: PATCH
+          authorizer: cognitoJwt
+
+  joinClub:
+    handler: src/handlers/clubs/joinClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/join
+          method: POST
+          authorizer: cognitoJwt
+
+  leaveClub:
+    handler: src/handlers/clubs/leaveClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/leave
+          method: POST
+          authorizer: cognitoJwt
+
+  listMembers:
+    handler: src/handlers/clubs/listMembers.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/members
+          method: GET
+          authorizer: cognitoJwt
+
+  getMemberProfile:
+    handler: src/handlers/clubs/getMemberProfile.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/members/{userId}
+          method: GET
+          authorizer: cognitoJwt
+
+  getMembership:
+    handler: src/handlers/clubs/getMembership.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/members/me
+          method: GET
+          authorizer: cognitoJwt
+
+  changeMemberRole:
+    handler: src/handlers/clubs/changeMemberRole.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/members/{userId}
+          method: PATCH
+          authorizer: cognitoJwt
+
+  removeMember:
+    handler: src/handlers/clubs/removeMember.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/members/{userId}
+          method: DELETE
+          authorizer: cognitoJwt
+
+  saveClub:
+    handler: src/handlers/clubs/saveClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/save
+          method: POST
+          authorizer: cognitoJwt
+
+  unsaveClub:
+    handler: src/handlers/clubs/unsaveClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/save
+          method: DELETE
+          authorizer: cognitoJwt
+
+  createInvite:
+    handler: src/handlers/invites/createInvite.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/invites
+          method: POST
+          authorizer: cognitoJwt
+
+  acceptInvite:
+    handler: src/handlers/invites/acceptInvite.handler
+    events:
+      - httpApi:
+          path: /invites/{inviteId}/accept
+          method: POST
+          authorizer: cognitoJwt
+
+  declineInvite:
+    handler: src/handlers/invites/declineInvite.handler
+    events:
+      - httpApi:
+          path: /invites/{inviteId}/decline
+          method: POST
+          authorizer: cognitoJwt
+
+  listPosts:
+    handler: src/handlers/posts/listPosts.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/posts
+          method: GET
+          authorizer: cognitoJwt
+
+  createPost:
+    handler: src/handlers/posts/createPost.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/posts
+          method: POST
+          authorizer: cognitoJwt
+
+  getPostById:
+    handler: src/handlers/posts/getPostById.handler
+    events:
+      - httpApi:
+          path: /posts/{postId}
+          method: GET
+          authorizer: cognitoJwt
+
+  likePost:
+    handler: src/handlers/posts/likePost.handler
+    events:
+      - httpApi:
+          path: /posts/{postId}/like
+          method: POST
+          authorizer: cognitoJwt
+
+  unlikePost:
+    handler: src/handlers/posts/unlikePost.handler
+    events:
+      - httpApi:
+          path: /posts/{postId}/like
+          method: DELETE
+          authorizer: cognitoJwt
+
+  listComments:
+    handler: src/handlers/comments/listComments.handler
+    events:
+      - httpApi:
+          path: /posts/{postId}/comments
+          method: GET
+          authorizer: cognitoJwt
+
+  createComment:
+    handler: src/handlers/comments/createComment.handler
+    events:
+      - httpApi:
+          path: /posts/{postId}/comments
+          method: POST
+          authorizer: cognitoJwt
+
+  listEvents:
+    handler: src/handlers/events/listEvents.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events
+          method: GET
+          authorizer: cognitoJwt
+
+  createEvent:
+    handler: src/handlers/events/createEvent.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events
+          method: POST
+          authorizer: cognitoJwt
+
+  getEvent:
+    handler: src/handlers/events/getEvent.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}
+          method: GET
+          authorizer: cognitoJwt
+
+  patchEvent:
+    handler: src/handlers/events/patchEvent.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}
+          method: PATCH
+          authorizer: cognitoJwt
+
+  rsvpEvent:
+    handler: src/handlers/events/rsvpEvent.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}/rsvp
+          method: POST
+          authorizer: cognitoJwt
+
+  unrsvpEvent:
+    handler: src/handlers/events/unrsvpEvent.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}/rsvp
+          method: DELETE
+          authorizer: cognitoJwt
+
+  listRsvps:
+    handler: src/handlers/events/listRsvps.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}/rsvps
+          method: GET
+          authorizer: cognitoJwt
+
+  presign:
+    handler: src/handlers/media/presign.handler
+    events:
+      - httpApi:
+          path: /media/presign
+          method: POST
+          authorizer: cognitoJwt
+
+  resolveMedia:
+    handler: src/handlers/media/resolve.handler
+    events:
+      - httpApi:
+          path: /media/resolve
+          method: POST
+          authorizer: cognitoJwt
+
+resources:
+  Resources:
+    UploadBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:provider.environment.UPLOAD_BUCKET}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: true
+          BlockPublicPolicy: true
+          IgnorePublicAcls: true
+          RestrictPublicBuckets: true
+        CorsConfiguration:
+          CorsRules:
+            - AllowedOrigins:
+                - "http://localhost:3000"
+                - "http://localhost:19006"
+                - "http://localhost:8081"
+                - "https://localhost:3002"
+                - ${self:provider.environment.MY_FRONTEND_URL}
+              AllowedMethods:
+                - GET
+                - HEAD
+                - PUT
+              AllowedHeaders:
+                - "*"
+              ExposedHeaders:
+                - ETag
+              MaxAge: 3000
+    
+    UsersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.USERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+    ClubsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUBS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+    ClubMembersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+    ClubInvitesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_INVITES_TABLE}
+        BillingMode: PAY_PER_REQUEST
+
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+        TimeToLiveSpecification:
+          AttributeName: expiresAt
+          Enabled: true
+
+    PostsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.POSTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+    PostLikesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.POST_LIKES_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    CommentsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.COMMENTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    EventsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    EventRsvpsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENT_RSVPS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+    SavedClubsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.SAVED_CLUBS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    CountersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.COUNTERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH

@@ -1,0 +1,37 @@
+export const userPK = (userId: string) => `USER#${userId}`;
+
+export const clubPK = (clubId: string) => `CLUB#${clubId}`;
+
+export const clubMembersPK = (clubId: string) => `CLUB#${clubId}`;
+export const clubMembersSK = (userId: string) => `USER#${userId}`;
+export const clubMembersGsiPK = (userId: string) => `USER#${userId}`;
+export const clubMembersGsiSK = (clubId: string) => `CLUB#${clubId}`;
+
+export const invitePK = (clubId: string) => `CLUB#${clubId}`;
+export const inviteSK = (inviteId: string) => `INVITE#${inviteId}`;
+export const inviteEmailGsiPK = (emailLower: string) => `EMAIL#${emailLower}`;
+export const inviteEmailGsiSK = (createdAt: string) => `CREATED#${createdAt}`;
+export const inviteEmailSK = (emailLower: string) => `EMAIL#${emailLower}`;
+
+
+export const postPK = (clubId: string) => `CLUB#${clubId}`;
+export const postSK = (createdAt: string, postId: string) => `POST#${createdAt}#${postId}`;
+export const postLookupGsiPK = (postId: string) => `POST#${postId}`;
+export const postLookupGsiSK = (clubId: string, createdAt: string) => `CLUB#${clubId}#CREATED#${createdAt}`;
+
+export const postLikesPK = (postId: string) => `POST#${postId}`;
+export const postLikesSK = (userId: string) => `USER#${userId}`;
+
+export const commentPK = (postId: string) => `POST#${postId}`;
+export const commentSK = (createdAt: string, commentId: string) => `COMMENT#${createdAt}#${commentId}`;
+
+export const eventPK = (clubId: string) => `CLUB#${clubId}`;
+export const eventSK = (startAt: string, eventId: string) => `EVENT#${startAt}#${eventId}`;
+
+export const rsvpPK = (eventId: string) => `EVENT#${eventId}`;
+export const rsvpSK = (userId: string) => `USER#${userId}`;
+export const rsvpGsiPK = (userId: string) => `USER#${userId}`;
+export const rsvpGsiSK = (startAt: string, eventId: string) => `START#${startAt}#EVENT#${eventId}`;
+
+export const savedPK = (userId: string) => `USER#${userId}`;
+export const savedSK = (clubId: string) => `CLUB#${clubId}`;
