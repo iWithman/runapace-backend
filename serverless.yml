@@ -457,6 +457,10 @@ resources:
             AttributeType: S
           - AttributeName: GSI1SK
             AttributeType: S
+          - AttributeName: GSI_GEO_PK
+            AttributeType: S
+          - AttributeName: GSI_GEO_SK
+            AttributeType: S
         KeySchema:
           - AttributeName: PK
             KeyType: HASH
@@ -469,6 +473,15 @@ resources:
                 KeyType: RANGE
             Projection:
               ProjectionType: ALL
+          - IndexName: GSI_GEO
+            KeySchema:
+              - AttributeName: GSI_GEO_PK
+                KeyType: HASH
+              - AttributeName: GSI_GEO_SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
 
     ClubMembersTable:
       Type: AWS::DynamoDB::Table
