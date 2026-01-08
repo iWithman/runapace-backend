@@ -15,7 +15,7 @@ import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, conflict, errorJson, notFound } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { createInviteSchema } from "../../schemas/invite.schema";
-import { requireRole } from "../../services/authzService";
+import { requirePermission } from "../../services/authzService";
 import { nowISO } from "../../utils/now";
 
 const findUserByEmailLower = async (emailLower: string) => {
@@ -42,7 +42,7 @@ export const handler = async (event: any) => {
     const clubId = event.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
 
-    const authz = await requireRole(clubId, authed.userId, ["owner", "admin"]);
+    const authz = await requirePermission(clubId, authed.userId, "manage");
     if (!authz.ok) return forbidden("Requires owner/admin", event);
 
     const body = await validateBody(event, createInviteSchema);

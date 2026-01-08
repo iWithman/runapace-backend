@@ -6,7 +6,7 @@ import { requireAuth } from "../../middleware/requireAuth";
 import { badRequest, forbidden, json, notFound } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { patchClubSchema } from "../../schemas/club.schema";
-import { requireRole } from "../../services/authzService";
+import { requirePermission } from "../../services/authzService";
 import { nowISO } from "../../utils/now";
 
 export const handler = async (event: any) => {
@@ -15,7 +15,7 @@ export const handler = async (event: any) => {
 
   const clubId = event.pathParameters?.clubId as string;
 
-  const authz = await requireRole(clubId, authed.userId, ["owner", "admin"]);
+  const authz = await requirePermission(clubId, authed.userId, "manage");
   if (!authz.ok) return forbidden("Requires owner/admin", event);
 
   const body = await validateBody(event, patchClubSchema);

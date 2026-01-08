@@ -3,7 +3,7 @@ import { ddb } from "../../db/dynamo";
 import { clubMembersPK, clubMembersSK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, notFound } from "../../middleware/http";
-import { requireRole } from "../../services/authzService";
+import { requirePermission } from "../../services/authzService";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -12,7 +12,7 @@ export const handler = async (event: any) => {
   const clubId = event.pathParameters?.clubId as string;
   const targetUserId = event.pathParameters?.userId as string;
 
-  const authz = await requireRole(clubId, authed.userId, ["owner", "admin"]);
+  const authz = await requirePermission(clubId, authed.userId, "manage");
   if (!authz.ok) return forbidden("Requires owner/admin", event);
 
   const mRes = await ddb.send(
