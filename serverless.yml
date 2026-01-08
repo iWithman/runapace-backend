@@ -40,6 +40,12 @@ provider:
     UPLOAD_BUCKET: ${self:service}-uploads-${self:provider.stage}
     COUNTERS_TABLE: ${self:service}-Counters-${self:provider.stage}
 
+    FEEDBACK_TABLE: ${self:service}-${sls:stage}-feedback
+    FEEDBACK_GSI_USER: GSI1_USER
+    FEEDBACK_GSI_STATUS: GSI2_STATUS
+    FEEDBACK_GSI_ID: GSI3_FEEDBACKID
+
+
 
   iam:
     role:
@@ -391,6 +397,38 @@ functions:
           method: POST
           authorizer: cognitoJwt
 
+  feedbackCreate:
+    handler: src/handlers/feedback/createFeedback.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /feedback
+          authorizer: cognitoJwt
+
+  adminFeedbackList:
+    handler: src/handlers/adminFeedback/listAdminFeedback.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /admin/feedback
+          authorizer: cognitoJwt
+
+  adminFeedbackGet:
+    handler: src/handlers/adminFeedback/getAdminFeedback.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /admin/feedback/{feedbackId}
+          authorizer: cognitoJwt
+
+  adminFeedbackPatch:
+    handler: src/handlers/adminFeedback/patchAdminFeedback.handler
+    events:
+      - httpApi:
+          method: PATCH
+          path: /admin/feedback/{feedbackId}
+          authorizer: cognitoJwt
+
 resources:
   Resources:
     UploadBucket:
@@ -680,3 +718,64 @@ resources:
         KeySchema:
           - AttributeName: PK
             KeyType: HASH
+
+    FeedbackTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.FEEDBACK_TABLE}
+        BillingMode: PAY_PER_REQUEST
+
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+
+          - AttributeName: GSI2PK
+            AttributeType: S
+          - AttributeName: GSI2SK
+            AttributeType: S
+
+          - AttributeName: GSI3PK
+            AttributeType: S
+          - AttributeName: GSI3SK
+            AttributeType: S
+
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1_USER
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+          - IndexName: GSI2_STATUS
+            KeySchema:
+              - AttributeName: GSI2PK
+                KeyType: HASH
+              - AttributeName: GSI2SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+          - IndexName: GSI3_FEEDBACKID
+            KeySchema:
+              - AttributeName: GSI3PK
+                KeyType: HASH
+              - AttributeName: GSI3SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
