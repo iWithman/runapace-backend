@@ -8,10 +8,18 @@ import { lookupPostById } from "../../services/postLookup";
 import { nanoid } from "nanoid";
 import { nowISO } from "../../utils/now";
 import { z } from "zod";
+import { buildNotification, createNotification } from "../../services/notificationService";
+import { actorLabel } from "../../lib/actorLabel";
 
 const schema = z.object({
   content: z.string().min(1).max(500),
 });
+
+// Optional: TTL helper (keeps comment notifications from living forever)
+function ttlDays(days: number) {
+  const sec = Math.floor(Date.now() / 1000);
+  return sec + days * 24 * 60 * 60;
+}
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -32,8 +40,7 @@ export const handler = async (event: any) => {
       Key: { PK: userPK(authed.userId) }
     })
   );
-
-  const user = userRes.Item;
+  const user = userRes.Item as any;
   if (!user) return errorJson(500, "USER_MISSING", "User profile missing", event);
 
   const createdAt = nowISO();
@@ -76,6 +83,38 @@ export const handler = async (event: any) => {
         ]
       })
     );
+
+    try {
+      const postAuthorId = (post as any).authorUserId ?? (post as any).createdByUserId ?? null;
+
+      if (postAuthorId && postAuthorId !== authed.userId) {
+        const actor = {
+          displayName: user.displayName ?? null,
+          email: (authed as any).email ?? null
+        };
+
+        const label = actorLabel(actor);
+
+        const notif = buildNotification({
+          userId: postAuthorId,
+          actorUserId: authed.userId,
+          actor,
+          type: "COMMENT",
+          title: "New comment",
+          message: `${label} commented on your post`,
+          clubId: post.clubId ?? null,
+          entity: { kind: "post", id: postId },
+          route: `/posts/${postId}`,
+          metadata: { postId, clubId: post.clubId ?? null, commentId },
+
+          ttl: ttlDays(45)
+        });
+
+        await createNotification(notif);
+      }
+    } catch (nerr) {
+      console.error("COMMENT notification failed:", nerr);
+    }
 
     return json(201, { commentId }, event);
   } catch (err) {

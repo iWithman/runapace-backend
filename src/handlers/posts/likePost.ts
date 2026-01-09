@@ -1,21 +1,16 @@
-import { TransactWriteCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson, notFound } from "../../middleware/http";
-import { postLikesPK, postLikesSK, postLookupGsiPK } from "../../db/keys";
+import { errorJson, json, notFound } from "../../middleware/http";
+import { lookupPostById } from "../../services/postLookup";
 import { nowISO } from "../../utils/now";
+import { userPK, postLikesPK, postLikesSK } from "../../db/keys";
+import { buildNotification, createNotification } from "../../services/notificationService";
+import { actorLabel } from "../../lib/actorLabel";
 
-async function findPostById(postId: string) {
-  const q = await ddb.send(
-    new QueryCommand({
-      TableName: process.env.POSTS_TABLE!,
-      IndexName: "GSI1",
-      KeyConditionExpression: "GSI1PK = :pk",
-      ExpressionAttributeValues: { ":pk": postLookupGsiPK(postId) },
-      Limit: 1
-    })
-  );
-  return (q.Items?.[0] as any) || null;
+function ttlDays(days: number) {
+  const sec = Math.floor(Date.now() / 1000);
+  return sec + days * 24 * 60 * 60;
 }
 
 export const handler = async (event: any) => {
@@ -23,13 +18,13 @@ export const handler = async (event: any) => {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
 
-    const postId = event?.pathParameters?.postId as string;
+    const postId = event.pathParameters?.postId as string;
     if (!postId) return errorJson(400, "BAD_REQUEST", "Missing postId", event);
 
-    const post = await findPostById(postId);
+    const post = await lookupPostById(postId);
     if (!post) return notFound("Post not found", event);
 
-    const now = nowISO();
+    const createdAt = nowISO();
 
     try {
       await ddb.send(
@@ -42,30 +37,78 @@ export const handler = async (event: any) => {
                   PK: postLikesPK(postId),
                   SK: postLikesSK(authed.userId),
                   postId,
+                  clubId: post.clubId,
                   userId: authed.userId,
-                  createdAt: now
+                  createdAt,
                 },
-                ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
-              }
+                ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+              },
             },
             {
               Update: {
                 TableName: process.env.POSTS_TABLE!,
                 Key: { PK: post.PK, SK: post.SK },
                 UpdateExpression: "SET likeCount = if_not_exists(likeCount, :z) + :inc",
-                ExpressionAttributeValues: { ":z": 0, ":inc": 1 },
-              }
-            }
-          ]
+                ExpressionAttributeValues: {
+                  ":z": 0,
+                  ":inc": 1,
+                },
+                ConditionExpression: "attribute_exists(PK)",
+              },
+            },
+          ],
         })
       );
-      return json(200, { liked: true }, event);
     } catch (err: any) {
       if (err?.name === "TransactionCanceledException") {
         return json(200, { liked: true, alreadyLiked: true }, event);
       }
       throw err;
     }
+
+    try {
+      const postAuthorId =
+        (post as any).authorUserId ?? (post as any).createdByUserId ?? null;
+
+      if (postAuthorId && postAuthorId !== authed.userId) {
+        const userRes = await ddb.send(
+          new GetCommand({
+            TableName: process.env.USERS_TABLE!,
+            Key: { PK: userPK(authed.userId) },
+          })
+        );
+
+        const me = userRes.Item as any | undefined;
+
+        const actor = {
+          displayName: me?.displayName ?? null,
+          email: (authed as any).email ?? null,
+        };
+
+        const label = actorLabel(actor);
+
+        const notif = buildNotification({
+          userId: postAuthorId,
+          actorUserId: authed.userId,
+          actor, 
+          type: "LIKE", 
+          title: "New like",
+          message: `${label} liked your post`,
+          clubId: post.clubId ?? null,
+          entity: { kind: "post", id: postId },
+          route: `/posts/${postId}`, 
+          metadata: { postId, clubId: post.clubId ?? null, action: "like" },
+
+          ttl: ttlDays(14)
+        });
+
+        await createNotification(notif);
+      }
+    } catch (nerr) {
+      console.error("LIKE notification failed:", nerr);
+    }
+
+    return json(200, { liked: true }, event);
   } catch (err) {
     console.error("likePost error:", err);
     return errorJson(500, "INTERNAL_ERROR", "Failed to like post", event);

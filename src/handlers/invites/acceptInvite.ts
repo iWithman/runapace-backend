@@ -1,123 +1,182 @@
-import { QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
+import { requireAuth } from "../../middleware/requireAuth";
+import { json, errorJson, notFound, forbidden } from "../../middleware/http";
 import {
   inviteEmailGsiPK,
   clubMembersPK,
   clubMembersSK,
   clubMembersGsiPK,
   clubMembersGsiSK,
-  clubPK
+  userPK
 } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { badRequest, conflict, json, notFound, errorJson } from "../../middleware/http";
 import { nowISO } from "../../utils/now";
+import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
+import { buildNotification, createNotification, fanoutNotifications } from "../../services/notificationService";
+import { actorLabel } from "../../lib/actorLabel";
+
+
+const INVITES_TABLE = process.env.CLUB_INVITES_TABLE!;
+const MEMBERS_TABLE = process.env.CLUB_MEMBERS_TABLE!;
+const USERS_TABLE = process.env.USERS_TABLE!;
+
+function normalizeEmail(s?: string | null) {
+  return String(s ?? "").trim().toLowerCase();
+}
 
 export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
 
-    const inviteId = event.pathParameters?.inviteId as string;
-    if (!inviteId) return badRequest("Missing inviteId", event);
+    const inviteId = event?.pathParameters?.inviteId as string;
+    if (!inviteId) return errorJson(400, "BAD_REQUEST", "Missing inviteId", event);
 
-    const emailLower = authed.email?.toLowerCase();
-    if (!emailLower) return badRequest("Missing email claim on token", event);
+    const emailLower = normalizeEmail((authed as any).email);
+    if (!emailLower) return errorJson(400, "BAD_REQUEST", "Missing email in token", event);
 
-    const res = await ddb.send(
+    const q = await ddb.send(
       new QueryCommand({
-        TableName: process.env.CLUB_INVITES_TABLE!,
-        IndexName: "GSI1_ALL",
+        TableName: INVITES_TABLE,
+        IndexName: "GSI1",
         KeyConditionExpression: "GSI1PK = :pk",
-        ExpressionAttributeValues: { ":pk": inviteEmailGsiPK(emailLower) }
+        ExpressionAttributeValues: {
+          ":pk": inviteEmailGsiPK(emailLower)
+        },
+        ScanIndexForward: false,
+        Limit: 50
       })
     );
 
-    const invite = (res.Items || []).find((i: any) => i.inviteId === inviteId) as any;
-    if (!invite) return notFound("Invite not found", event);
-    if (invite.status !== "pending") return conflict("Invite is not pending", event);
+    const invites = (q.Items ?? []) as any[];
 
-    const clubId = invite.clubId;
+    const invite = invites.find((i) => String(i.inviteId) === String(inviteId));
+    if (!invite) return notFound("Invite not found", event);
+
+    if (String(invite.emailLower) !== emailLower) {
+      return forbidden("This invite is not for your account", event);
+    }
+
+    if (invite.status !== "pending") {
+      return json(200, { accepted: true, alreadyHandled: true }, event);
+    }
+
+    const clubId = String(invite.clubId);
+    const role = String(invite.role ?? "member");
     const joinedAt = nowISO();
 
-    try {
-      await ddb.send(
-        new TransactWriteCommand({
-          TransactItems: [
-            {
-              Put: {
-                TableName: process.env.CLUB_MEMBERS_TABLE!,
-                Item: {
-                  PK: clubMembersPK(clubId),
-                  SK: clubMembersSK(authed.userId),
-                  clubId,
-                  userId: authed.userId,
-                  role: invite.role,
-                  status: "active",
-                  joinedAt,
-                  GSI1PK: clubMembersGsiPK(authed.userId),
-                  GSI1SK: clubMembersGsiSK(clubId)
-                },
-                ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
-              }
-            },
-            {
-              Update: {
-                TableName: process.env.CLUB_INVITES_TABLE!,
-                Key: { PK: invite.PK, SK: invite.SK },
-                UpdateExpression: "SET #status = :accepted, acceptedAt = :t",
-                ExpressionAttributeNames: { "#status": "status" },
-                ExpressionAttributeValues: {
-                  ":accepted": "accepted",
-                  ":pending": "pending",
-                  ":t": joinedAt
-                },
-                ConditionExpression: "#status = :pending"
-              }
-            },
-            {
-              Update: {
-                TableName: process.env.CLUBS_TABLE!,
-                Key: { PK: clubPK(clubId) },
-                UpdateExpression: "SET memberCount = if_not_exists(memberCount, :zero) + :one",
-                ExpressionAttributeValues: { ":one": 1, ":zero": 0 }
-              }
+    const adminIds = await listClubAdminUserIds(clubId);
+    const recipients = adminIds.filter((id) => id !== authed.userId);
+
+    const userRes = await ddb.send(
+      new GetCommand({
+        TableName: USERS_TABLE,
+        Key: { PK: userPK(authed.userId) }
+      })
+    );
+    const user = userRes.Item as any | undefined;
+
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: MEMBERS_TABLE,
+              Item: {
+                PK: clubMembersPK(clubId),
+                SK: clubMembersSK(authed.userId),
+
+                clubId,
+                userId: authed.userId,
+
+                role,
+                status: "active",
+                joinedAt,
+
+                GSI1PK: clubMembersGsiPK(authed.userId),
+                GSI1SK: clubMembersGsiSK(clubId),
+
+                displayName: user?.displayName ?? null,
+                avatarKey: user?.avatarKey ?? null,
+                email: user?.email ?? null,
+                phoneNumber: user?.phoneNumber ?? null,
+                bibId: user?.bibId ?? null
+              },
+              ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
             }
-          ]
+          },
+          {
+            Update: {
+              TableName: INVITES_TABLE,
+              Key: { PK: invite.PK, SK: invite.SK },
+              UpdateExpression: "SET #status = :accepted, acceptedAt = :now",
+              ExpressionAttributeNames: {
+                "#status": "status"
+              },
+              ExpressionAttributeValues: {
+                ":accepted": "accepted",
+                ":now": joinedAt,
+                ":pending": "pending"
+              },
+              ConditionExpression: "#status = :pending"
+            }
+          }
+        ]
+      })
+    );
+
+  try {
+    const clubName = invite.clubName ?? "the club";
+
+    const actor = {
+      displayName: user?.displayName ?? null,
+      email: (authed as any).email ?? null,
+    };
+    const label = actorLabel(actor);
+
+    const inviterUserId =
+      invite.invitedByUserId ?? invite.createdByUserId ?? null;
+
+    if (inviterUserId && inviterUserId !== authed.userId) {
+      const notif = buildNotification({
+        userId: inviterUserId,
+        actorUserId: authed.userId,
+        actor,
+        type: "JOIN_ACCEPTED",
+        title: "Invite accepted",
+        message: `${label} accepted your invite to ${clubName}`,
+        clubId,
+        entity: { kind: "member", id: authed.userId },
+        route: `/clubs/${clubId}`,
+        metadata: { clubId, userId: authed.userId, action: "invite_accepted" }
+      });
+
+      await createNotification(notif);
+    }
+
+    if (recipients.length) {
+      const items = recipients.map((userId) =>
+        buildNotification({
+          userId,
+          actorUserId: authed.userId,
+          actor,
+          type: "NEW_MEMBER",
+          title: "New member",
+          message: `${label} joined ${clubName}`,
+          clubId,
+          entity: { kind: "member", id: authed.userId },
+          route: `/clubs/${clubId}/members`,
+          metadata: { clubId, userId: authed.userId, action: "joined" }
         })
       );
 
-      return json(200, { ok: true, clubId }, event);
-    } catch (err: any) {
-      if (err?.name !== "TransactionCanceledException") throw err;
-
-      try {
-        await ddb.send(
-          new TransactWriteCommand({
-            TransactItems: [
-              {
-                Update: {
-                  TableName: process.env.CLUB_INVITES_TABLE!,
-                  Key: { PK: invite.PK, SK: invite.SK },
-                  UpdateExpression: "SET #status = :accepted, acceptedAt = :t",
-                  ExpressionAttributeNames: { "#status": "status" },
-                  ExpressionAttributeValues: {
-                    ":accepted": "accepted",
-                    ":pending": "pending",
-                    ":t": joinedAt
-                  },
-                  ConditionExpression: "#status = :pending"
-                }
-              }
-            ]
-          })
-        );
-      } catch (err2: any) {
-        if (err2?.name !== "TransactionCanceledException") throw err2;
-      }
-
-      return json(200, { ok: true, clubId, alreadyMember: true }, event);
+      await fanoutNotifications(items);
     }
-  } catch (err) {
+  } catch (e) {
+    console.error("ACCEPT_INVITE notifications failed:", e);
+  }
+    return json(200, { accepted: true, clubId, role }, event);
+  } catch (err: any) {
     console.error("acceptInvite error:", err);
     return errorJson(500, "INTERNAL_ERROR", "Failed to accept invite", event);
   }

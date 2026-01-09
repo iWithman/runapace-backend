@@ -26,17 +26,21 @@ export const handler = async (event: any) => {
                 PK: postLikesPK(postId),
                 SK: postLikesSK(authed.userId),
               },
-              ConditionExpression: "attribute_exists(PK)"
+              ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)",
             }
           },
           {
             Update: {
               TableName: process.env.POSTS_TABLE!,
               Key: { PK: post.PK, SK: post.SK },
-              UpdateExpression: "SET #lc = #lc - :one",
               ExpressionAttributeNames: { "#lc": "likeCount" },
+              ExpressionAttributeValues: { ":one": 1 },
+              ConditionExpression:
+                "attribute_exists(PK) AND attribute_exists(#lc) AND #lc > :one_minus",
               ExpressionAttributeValues: { ":one": 1, ":zero": 0 },
-              ConditionExpression: "attribute_exists(PK) AND #lc > :zero"
+              ConditionExpression:
+                "attribute_exists(PK) AND attribute_exists(#lc) AND #lc > :zero",
+              UpdateExpression: "SET #lc = #lc - :one"
             }
           }
         ]

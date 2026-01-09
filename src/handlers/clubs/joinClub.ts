@@ -7,12 +7,55 @@ import {
   clubMembersPK,
   clubMembersSK,
   clubMembersGsiPK,
-  clubMembersGsiSK
+  clubMembersGsiSK,
+  userPK,
 } from "../../db/keys";
 import { nowISO } from "../../utils/now";
 
+import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
+import { buildNotification, fanoutNotifications } from "../../services/notificationService";
+import { actorLabel } from "../../lib/actorLabel";
+
 const invitePK = (clubId: string) => `CLUB#${clubId}`;
 const inviteEmailSK = (emailLower: string) => `EMAIL#${emailLower}`;
+
+async function notifyAdminsNewMember(params: {
+  clubId: string;
+  clubName: string | null;
+  actorUserId: string;
+  actorEmail: string | null;
+  actorDisplayName: string | null;
+}) {
+  const adminIds = await listClubAdminUserIds(params.clubId);
+  const recipients = adminIds.filter((id) => id && id !== params.actorUserId);
+
+  if (!recipients.length) return;
+
+  const actor = {
+    displayName: params.actorDisplayName ?? null,
+    email: params.actorEmail ?? null,
+  };
+  const label = actorLabel(actor);
+
+  const clubName = params.clubName ?? "the club";
+
+  const items = recipients.map((userId) =>
+    buildNotification({
+      userId,
+      actorUserId: params.actorUserId,
+      actor, 
+      type: "NEW_MEMBER",
+      title: "New member",
+      message: `${label} joined ${clubName}`,
+      clubId: params.clubId,
+      entity: { kind: "member", id: params.actorUserId },
+      route: `/clubs/${params.clubId}/members`,
+      metadata: { clubId: params.clubId, userId: params.actorUserId, action: "joined" },
+    })
+  );
+
+  await fanoutNotifications(items);
+}
 
 export const handler = async (event: any) => {
   try {
@@ -28,7 +71,16 @@ export const handler = async (event: any) => {
         Key: { PK: clubPK(clubId) }
       })
     );
-    if (!clubRes.Item) return notFound("Club not found", event);
+    const club = clubRes.Item as any;
+    if (!club) return notFound("Club not found", event);
+
+    const meRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.USERS_TABLE!,
+        Key: { PK: userPK(authed.userId) }
+      })
+    );
+    const me = meRes.Item as any | undefined;
 
     const emailLower = authed.email?.toLowerCase();
     if (!emailLower) return badRequest("Missing email claim on token", event);
@@ -93,6 +145,18 @@ export const handler = async (event: any) => {
             ]
           })
         );
+
+        try {
+          await notifyAdminsNewMember({
+            clubId,
+            clubName: club?.name ?? null,
+            actorUserId: authed.userId,
+            actorEmail: (authed as any).email ?? null,
+            actorDisplayName: me?.displayName ?? null,
+          });
+        } catch (nerr) {
+          console.error("JOIN (invite) admin notifications failed:", nerr);
+        }
 
         return json(200, { joined: true, acceptedInvite: true }, event);
       } catch (err: any) {
@@ -161,6 +225,18 @@ export const handler = async (event: any) => {
           ]
         })
       );
+
+      try {
+        await notifyAdminsNewMember({
+          clubId,
+          clubName: club?.name ?? null,
+          actorUserId: authed.userId,
+          actorEmail: (authed as any).email ?? null,
+          actorDisplayName: me?.displayName ?? null,
+        });
+      } catch (nerr) {
+        console.error("JOIN admin notifications failed:", nerr);
+      }
 
       return json(200, { joined: true }, event);
     } catch (err: any) {

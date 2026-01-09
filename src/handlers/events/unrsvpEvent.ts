@@ -1,10 +1,13 @@
-import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { TransactWriteCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, notFound, errorJson } from "../../middleware/http";
-import { rsvpPK, rsvpSK } from "../../db/keys";
+import { rsvpPK, rsvpSK, userPK } from "../../db/keys";
 import { getUserRole } from "../../services/authzService";
 import { lookupEventById } from "../../services/eventLookup";
+import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
+import { buildNotification, fanoutNotifications } from "../../services/notificationService";
+import { actorLabel } from "../../lib/actorLabel";
 
 export const handler = async (event: any) => {
   try {
@@ -34,24 +37,70 @@ export const handler = async (event: any) => {
                   PK: rsvpPK(eventId),
                   SK: rsvpSK(authed.userId),
                 },
-                ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)"
+                ConditionExpression:
+                  "attribute_exists(PK) AND attribute_exists(SK)"
               }
             },
             {
               Update: {
                 TableName: process.env.EVENTS_TABLE!,
                 Key: { PK: existing.PK, SK: existing.SK },
-                UpdateExpression: "SET rsvpCount = if_not_exists(rsvpCount, :z) - :dec",
-                ConditionExpression: "attribute_exists(PK) AND if_not_exists(rsvpCount, :z) > :z",
+                UpdateExpression: "SET rsvpCount = rsvpCount - :dec",
                 ExpressionAttributeValues: {
-                  ":z": 0,
-                  ":dec": 1
-                }
+                  ":dec": 1,
+                  ":z": 0
+                },
+                ConditionExpression: "attribute_exists(PK) AND rsvpCount > :z"
               }
             }
           ]
         })
       );
+
+      try {
+        const adminIds = await listClubAdminUserIds(clubId);
+        const recipients = Array.from(new Set(adminIds)).filter((id) => id !== authed.userId);
+
+        const meRes = await ddb.send(
+          new GetCommand({
+            TableName: process.env.USERS_TABLE!,
+            Key: { PK: userPK(authed.userId) },
+          })
+        );
+
+        const me = meRes.Item as any | undefined;
+
+        const actor = {
+          displayName: me?.displayName ?? null,
+          email: authed.email ?? null,
+        };
+
+        const label = actorLabel(actor);
+
+        if (recipients.length) {
+          const eventName =
+            (existing as any).name || (existing as any).title || "an event";
+
+          const items = recipients.map((userId) =>
+            buildNotification({
+              userId,
+              actorUserId: authed.userId,
+              actor,
+              type: "EVENT_RSVP",
+              title: "RSVP removed",
+              message: `${label} RSVP’d to ${eventName}`, 
+              clubId,
+              entity: { kind: "event", id: eventId },
+              route: `/clubs/${clubId}/events/${eventId}`,
+              metadata: { clubId, eventId, action: "unrsvp" }
+            })
+          );
+
+          await fanoutNotifications(items);
+        }
+      } catch (nerr) {
+        console.error("unRSVP notifications failed:", nerr);
+      }
 
       return json(200, { rsvped: false }, event);
     } catch (err: any) {

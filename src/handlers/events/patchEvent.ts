@@ -1,55 +1,111 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, notFound } from "../../middleware/http";
+import { forbidden, json, notFound, errorJson } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { patchEventSchema } from "../../schemas/event.schema";
 import { requirePermission } from "../../services/authzService";
 import { lookupEventById } from "../../services/eventLookup";
 import { nowISO } from "../../utils/now";
+import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
+import { notifyClubMembers } from "../../services/notificationService";
+import { actorLabel } from "../../lib/actorLabel";
+
+function summarizeChanges(existing: any, body: any) {
+  const changes: string[] = [];
+
+  if (body.title !== undefined && body.title !== existing.title) changes.push("title");
+  if (body.startAt !== undefined && body.startAt !== existing.startAt) changes.push("time");
+  if (body.location !== undefined && body.location !== (existing.location ?? null)) changes.push("location");
+  if (body.description !== undefined && body.description !== (existing.description ?? null)) changes.push("details");
+
+  if (!changes.length) return "updated an event";
+  if (changes.length === 1) return `updated the event ${changes[0]}`;
+  if (changes.length === 2) return `updated the event ${changes[0]} and ${changes[1]}`;
+  return `updated the event ${changes.slice(0, -1).join(", ")} and ${changes[changes.length - 1]}`;
+}
 
 export const handler = async (event: any) => {
-  const authed = requireAuth(event);
-  if ((authed as any).statusCode) return authed;
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
 
-  const clubId = event.pathParameters?.clubId as string;
-  const eventId = event.pathParameters?.eventId as string;
+    const clubId = event.pathParameters?.clubId as string;
+    const eventId = event.pathParameters?.eventId as string;
+    if (!clubId || !eventId) {
+      return errorJson(400, "BAD_REQUEST", "Missing clubId/eventId", event);
+    }
 
-  const authz = await requirePermission(clubId, authed.userId, "edit");
-  if (!authz.ok) return forbidden("Requires owner/admin/editor", event);
+    const authz = await requirePermission(clubId, authed.userId, "edit");
+    if (!authz.ok) return forbidden("Requires owner/admin/editor", event);
 
-  const body = await validateBody(event, patchEventSchema);
-  if ((body as any).statusCode) return body;
+    const body = await validateBody(event, patchEventSchema);
+    if ((body as any).statusCode) return body;
 
-  const existing = await lookupEventById(clubId, eventId);
-  if (!existing) return notFound("Event not found", event);
+    const existing = await lookupEventById(clubId, eventId);
+    if (!existing) return notFound("Event not found", event);
 
-  const updatedAt = nowISO();
-  const sets: string[] = ["#updatedAt = :updatedAt"];
-  const names: any = { "#updatedAt": "updatedAt" };
-  const values: any = { ":updatedAt": updatedAt };
+    const updatedAt = nowISO();
+    const sets: string[] = ["#updatedAt = :updatedAt"];
+    const names: any = { "#updatedAt": "updatedAt" };
+    const values: any = { ":updatedAt": updatedAt };
 
-  const setField = (k: string, v: any) => {
-    names[`#${k}`] = k;
-    values[`:${k}`] = v;
-    sets.push(`#${k} = :${k}`);
-  };
+    const setField = (k: string, v: any) => {
+      names[`#${k}`] = k;
+      values[`:${k}`] = v;
+      sets.push(`#${k} = :${k}`);
+    };
 
-  if (body.title !== undefined) setField("title", body.title);
-  if (body.startAt !== undefined) setField("startAt", body.startAt);
-  if (body.location !== undefined) setField("location", body.location);
-  if (body.description !== undefined) setField("description", body.description);
+    if (body.title !== undefined) setField("title", body.title);
+    if (body.startAt !== undefined) setField("startAt", body.startAt);
+    if (body.location !== undefined) setField("location", body.location);
+    if (body.description !== undefined) setField("description", body.description);
 
-  await ddb.send(
-    new UpdateCommand({
-      TableName: process.env.EVENTS_TABLE!,
-      Key: { PK: existing.PK, SK: existing.SK },
-      UpdateExpression: `SET ${sets.join(", ")}`,
-      ExpressionAttributeNames: names,
-      ExpressionAttributeValues: values,
-      ConditionExpression: "attribute_exists(PK)"
-    })
-  );
+    await ddb.send(
+      new UpdateCommand({
+        TableName: process.env.EVENTS_TABLE!,
+        Key: { PK: existing.PK, SK: existing.SK },
+        UpdateExpression: `SET ${sets.join(", ")}`,
+        ExpressionAttributeNames: names,
+        ExpressionAttributeValues: values,
+        ConditionExpression: "attribute_exists(PK)"
+      })
+    );
 
-  return json(200, { ok: true }, event);
+    try {
+      const memberIds = await listClubMemberUserIds(clubId);
+
+      const actor = {
+        displayName: null, // later: look up from UsersTable
+        email: (authed as any).email ?? null
+      };
+
+      const label = actorLabel(actor);
+
+      const eventName = (body.title ?? existing.title ?? "an event") as string;
+      const summary = summarizeChanges(existing, body);
+
+      await notifyClubMembers({
+        clubId,
+        recipients: memberIds,
+        actorUserId: authed.userId,
+        actor,
+        type: "EVENT_UPDATED",
+        title: "Event updated",
+        message: `${label} ${summary}: ${eventName}`,
+        route: `/clubs/${clubId}/events/${eventId}`,
+        entity: { kind: "event", id: eventId },
+        metadata: { clubId, eventId, action: "patched" }
+      });
+
+      console.log("EVENT_UPDATED notifications queued for", memberIds.length);
+    } catch (nerr) {
+      console.error("EVENT_UPDATED notifications failed:", nerr);
+    }
+
+    return json(200, { ok: true }, event);
+  } catch (err) {
+    console.error("patchEvent error:", err);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to patch event", event);
+  }
 };

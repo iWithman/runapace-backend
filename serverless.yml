@@ -40,6 +40,8 @@ provider:
     UPLOAD_BUCKET: ${self:service}-uploads-${self:provider.stage}
     COUNTERS_TABLE: ${self:service}-Counters-${self:provider.stage}
 
+    NOTIFICATIONS_TABLE: ${self:service}-${sls:stage}-notifications
+
     FEEDBACK_TABLE: ${self:service}-${sls:stage}-feedback
     FEEDBACK_GSI_USER: GSI1_USER
     FEEDBACK_GSI_STATUS: GSI2_STATUS
@@ -54,6 +56,7 @@ provider:
           Action:
             - dynamodb:GetItem
             - dynamodb:BatchGetItem
+            - dynamodb:BatchWriteItem
             - dynamodb:PutItem
             - dynamodb:UpdateItem
             - dynamodb:DeleteItem
@@ -429,6 +432,38 @@ functions:
           path: /admin/feedback/{feedbackId}
           authorizer: cognitoJwt
 
+  notificationsList:
+    handler: src/handlers/notifications/listNotifications.handler
+    events:
+      - httpApi:
+          path: /notifications
+          method: GET
+          authorizer: cognitoJwt
+
+  notificationsReadOne:
+    handler: src/handlers/notifications/readNotification.handler
+    events:
+      - httpApi:
+          path: /notifications/read
+          method: POST
+          authorizer: cognitoJwt
+
+  notificationsReadAll:
+    handler: src/handlers/notifications/readAllNotifications.handler
+    events:
+      - httpApi:
+          path: /notifications/read-all
+          method: POST
+          authorizer: cognitoJwt
+
+  notificationsUnreadCount:
+    handler: src/handlers/notifications/unreadCount.handler
+    events:
+      - httpApi:
+          path: /notifications/unread-count
+          method: GET
+          authorizer: cognitoJwt
+
 resources:
   Resources:
     UploadBucket:
@@ -776,6 +811,38 @@ resources:
               - AttributeName: GSI3PK
                 KeyType: HASH
               - AttributeName: GSI3SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+    NotificationsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.NOTIFICATIONS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        TimeToLiveSpecification:
+          AttributeName: ttl
+          Enabled: true
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
                 KeyType: RANGE
             Projection:
               ProjectionType: ALL

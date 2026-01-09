@@ -3,43 +3,80 @@ import { nanoid } from "nanoid";
 import { ddb } from "../../db/dynamo";
 import { eventPK, eventSK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json } from "../../middleware/http";
+import { forbidden, json, errorJson } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { createEventSchema } from "../../schemas/event.schema";
-import { requireRole } from "../../services/authzService";
+import { requirePermission } from "../../services/authzService";
 import { nowISO } from "../../utils/now";
+import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
+import { notifyClubMembers } from "../../services/notificationService";
+import { actorLabel } from "../../lib/actorLabel";
 
 export const handler = async (event: any) => {
-  const authed = requireAuth(event);
-  if ((authed as any).statusCode) return authed;
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
 
-  const clubId = event.pathParameters?.clubId as string;
+    const clubId = event.pathParameters?.clubId as string;
+    if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
 
-  const authz = await requireRole(clubId, authed.userId, ["owner", "admin", "editor"]);
-  if (!authz.ok) return forbidden("Requires owner/admin/editor", event);
+    const authz = await requirePermission(clubId, authed.userId, "edit");
+    if (!authz.ok) return forbidden("Requires owner/admin/editor", event);
 
-  const body = await validateBody(event, createEventSchema);
-  if ((body as any).statusCode) return body;
+    const body = await validateBody(event, createEventSchema);
+    if ((body as any).statusCode) return body;
 
-  const eventId = nanoid();
-  const createdAt = nowISO();
+    const eventId = nanoid();
+    const createdAt = nowISO();
 
-  const item = {
-    PK: eventPK(clubId),
-    SK: eventSK(body.startAt, eventId),
-    clubId,
-    eventId,
-    title: body.title,
-    startAt: body.startAt,
-    location: body.location ?? null,
-    description: body.description ?? null,
-    createdByUserId: authed.userId,
-    rsvpCount: 0,
-    createdAt,
-    updatedAt: createdAt
-  };
+    const item = {
+      PK: eventPK(clubId),
+      SK: eventSK(body.startAt, eventId),
+      clubId,
+      eventId,
+      title: body.title,
+      startAt: body.startAt,
+      location: body.location ?? null,
+      description: body.description ?? null,
+      createdByUserId: authed.userId,
+      rsvpCount: 0,
+      createdAt,
+      updatedAt: createdAt
+    };
 
-  await ddb.send(new PutCommand({ TableName: process.env.EVENTS_TABLE!, Item: item }));
+    await ddb.send(new PutCommand({ TableName: process.env.EVENTS_TABLE!, Item: item }));
 
-  return json(201, { eventId }, event);
+    try {
+      const memberIds = await listClubMemberUserIds(clubId);
+
+      const actor = {
+        displayName: null,
+        email: (authed as any).email ?? null,
+      };
+
+      const label = actorLabel(actor);
+      const eventName = body.title ?? "an event";
+
+      await notifyClubMembers({
+        clubId,
+        recipients: memberIds,
+        actorUserId: authed.userId,
+        actor,
+        type: "EVENT_CREATED", 
+        title: "New event",
+        message: `${label} created ${eventName}`,
+        route: `/clubs/${clubId}/events/${eventId}`,
+        entity: { kind: "event", id: eventId },
+        metadata: { clubId, eventId, action: "created" }
+      });
+
+      console.log("EVENT_CREATED notifications sent to", memberIds.length);
+    } catch (nerr) {
+      console.error("EVENT_CREATED notifications failed:", nerr);
+    }
+    return json(201, { eventId }, event);
+  } catch (err) {
+    console.error("createEvent error:", err);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to create event", event);
+  }
 };
