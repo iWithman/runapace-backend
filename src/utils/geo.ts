@@ -98,40 +98,46 @@ export const geoPrefixLengthForRadiusMiles = (radiusMiles: number) => {
   return 3;
 };
 
-export const geoPrefixesCoveringRadius = (lat: number, lon: number, radiusMiles: number) => {
-  const prefixLen = geoPrefixLengthForRadiusMiles(radiusMiles);
-  const center = geohashEncode(lat, lon, prefixLen);
+const GEO_PK_PREFIX_LEN = 4;
 
-  const b = geohashBounds(center);
+export const geoPrefixesCoveringRadius = (lat: number, lon: number, radiusMiles: number) => {
+  const centerHash = geohashEncode(lat, lon, GEO_PK_PREFIX_LEN);
+
+  const b = geohashBounds(centerHash);
   const c = boundsCenter(b);
 
-  const latStep = (b.latMax - b.latMin);
-  const lonStep = (b.lonMax - b.lonMin);
+  const latStep = b.latMax - b.latMin;
+  const lonStep = b.lonMax - b.lonMin;
+
+  const milesPerDegLat = 69;
+  const milesPerDegLon = 69 * Math.cos((lat * Math.PI) / 180);
+
+  const cellHeightMiles = Math.abs(latStep) * milesPerDegLat;
+  const cellWidthMiles = Math.abs(lonStep) * milesPerDegLon;
+
+  const stepMiles = Math.max(1, Math.min(cellHeightMiles, cellWidthMiles));
+  const rings = Math.max(1, Math.ceil(radiusMiles / stepMiles));
 
   const hashes = new Set<string>();
 
-  const add = (la: number, lo: number) => hashes.add(geohashEncode(la, lo, prefixLen));
-
-  add(lat, lon);
-
-  add(c.lat + latStep, c.lon);
-  add(c.lat - latStep, c.lon);
-  add(c.lat, c.lon + lonStep);
-  add(c.lat, c.lon - lonStep);
-
-  add(c.lat + latStep, c.lon + lonStep);
-  add(c.lat + latStep, c.lon - lonStep);
-  add(c.lat - latStep, c.lon + lonStep);
-  add(c.lat - latStep, c.lon - lonStep);
+  for (let dy = -rings; dy <= rings; dy++) {
+    for (let dx = -rings; dx <= rings; dx++) {
+      const la = c.lat + dy * latStep;
+      const lo = c.lon + dx * lonStep;
+      hashes.add(geohashEncode(la, lo, GEO_PK_PREFIX_LEN));
+    }
+  }
 
   return Array.from(hashes).map((h) => `GEO#${h}`);
 };
 
 
+
+
 export const toClubCardDTO = (item: any) => ({
   clubId: item.clubId,
   name: item.name,
-  city: item.city,
+  homeCity: item.homeCity ?? item.city ?? null,
   about: item.about ?? "",
   imageKey: item.imageKey ?? null,
   memberCount: item.memberCount ?? 0,
