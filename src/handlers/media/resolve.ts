@@ -4,6 +4,7 @@ import { requireAuth } from "../../middleware/requireAuth";
 import { errorJson, json } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { resolveSchema } from "../../schemas/media.schema";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 const s3 = new S3Client({});
 
@@ -12,6 +13,9 @@ const READ_EXPIRES_SECONDS = 60 * 60 * 24 * 7;
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
   if ((authed as any).statusCode) return authed;
+
+  const active = await requireActiveUser(event, authed.userId);
+  if ((active as any).statusCode) return active;
 
   const body = await validateBody(event, resolveSchema);
   if ((body as any).statusCode) return body;

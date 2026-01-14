@@ -5,10 +5,14 @@ import { decodeCursor, encodeCursor } from "../../db/pagination";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json } from "../../middleware/http";
 import { getUserRole } from "../../services/authzService";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
   if ((authed as any).statusCode) return authed;
+
+  const active = await requireActiveUser(event, authed.userId);
+  if ((active as any).statusCode) return active;
 
   const clubId = event.pathParameters?.clubId as string;
   const eventId = event.pathParameters?.eventId as string;

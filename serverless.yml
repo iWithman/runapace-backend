@@ -112,6 +112,15 @@ functions:
           method: PATCH
           authorizer: cognitoJwt
 
+  deleteMe:
+    handler: src/handlers/me/deleteMe.handler
+    events:
+      - httpApi:
+          path: /me
+          method: DELETE
+          authorizer: cognitoJwt
+
+
   listMyClubs:
     handler: src/handlers/me/listMyClubs.handler
     events:
@@ -192,11 +201,35 @@ functions:
           method: POST
           authorizer: cognitoJwt
 
-  listMembers:
-    handler: src/handlers/clubs/listMembers.handler
+  listClubMembers:
+    handler: src/handlers/clubs/listClubMembers.handler
     events:
       - httpApi:
           path: /clubs/{clubId}/members
+          method: GET
+          authorizer: cognitoJwt
+
+  membersSearch:
+    handler: src/handlers/members/listMembers.handler
+    events:
+      - httpApi:
+          path: /members
+          method: GET
+          authorizer: cognitoJwt
+
+  searchMembers:
+    handler: src/handlers/members/searchMembers.handler
+    events:
+      - httpApi:
+          path: /members/search
+          method: GET
+          authorizer: cognitoJwt
+
+  getMemberPublicProfile:
+    handler: src/handlers/members/getMemberPublicProfile.handler
+    events:
+      - httpApi:
+          path: /members/{userId}
           method: GET
           authorizer: cognitoJwt
 
@@ -432,6 +465,15 @@ functions:
           path: /admin/feedback/{feedbackId}
           authorizer: cognitoJwt
 
+  adminDisableUser:
+    handler: src/handlers/admin/users/disableUser.handler
+    events:
+      - httpApi:
+          path: /admin/users/{userId}/disable
+          method: POST
+          authorizer: cognitoJwt
+
+
   notificationsList:
     handler: src/handlers/notifications/listNotifications.handler
     events:
@@ -501,13 +543,33 @@ resources:
         AttributeDefinitions:
           - AttributeName: PK
             AttributeType: S
+
+          # existing
           - AttributeName: GSI1PK
             AttributeType: S
           - AttributeName: GSI1SK
             AttributeType: S
+
+          # NEW for global search
+          - AttributeName: GSI2PK
+            AttributeType: S
+          - AttributeName: GSI2SK
+            AttributeType: S
+
+          - AttributeName: GSI3PK
+            AttributeType: S
+          - AttributeName: GSI3SK
+            AttributeType: S
+
+          - AttributeName: GSI4PK
+            AttributeType: S
+          - AttributeName: GSI4SK
+            AttributeType: S
+
         KeySchema:
           - AttributeName: PK
             KeyType: HASH
+
         GlobalSecondaryIndexes:
           - IndexName: GSI1
             KeySchema:
@@ -515,8 +577,31 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI1SK
                 KeyType: RANGE
-            Projection:
-              ProjectionType: ALL
+            Projection: { ProjectionType: ALL }
+
+          - IndexName: GSI2
+            KeySchema:
+              - AttributeName: GSI2PK
+                KeyType: HASH
+              - AttributeName: GSI2SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+          - IndexName: GSI3
+            KeySchema:
+              - AttributeName: GSI3PK
+                KeyType: HASH
+              - AttributeName: GSI3SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+          - IndexName: GSI4
+            KeySchema:
+              - AttributeName: GSI4PK
+                KeyType: HASH
+              - AttributeName: GSI4SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
 
     ClubsTable:
       Type: AWS::DynamoDB::Table
@@ -555,7 +640,6 @@ resources:
             Projection:
               ProjectionType: ALL
 
-
     ClubMembersTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -566,15 +650,33 @@ resources:
             AttributeType: S
           - AttributeName: SK
             AttributeType: S
+
           - AttributeName: GSI1PK
             AttributeType: S
           - AttributeName: GSI1SK
             AttributeType: S
+
+          - AttributeName: GSI2PK
+            AttributeType: S
+          - AttributeName: GSI2SK
+            AttributeType: S
+
+          - AttributeName: GSI3PK
+            AttributeType: S
+          - AttributeName: GSI3SK
+            AttributeType: S
+
+          - AttributeName: GSI4PK
+            AttributeType: S
+          - AttributeName: GSI4SK
+            AttributeType: S
+
         KeySchema:
           - AttributeName: PK
             KeyType: HASH
           - AttributeName: SK
             KeyType: RANGE
+
         GlobalSecondaryIndexes:
           - IndexName: GSI1
             KeySchema:
@@ -582,8 +684,33 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI1SK
                 KeyType: RANGE
-            Projection:
-              ProjectionType: ALL
+            Projection: { ProjectionType: ALL }
+
+          - IndexName: GSI2
+            KeySchema:
+              - AttributeName: GSI2PK
+                KeyType: HASH
+              - AttributeName: GSI2SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+          - IndexName: GSI3
+            KeySchema:
+              - AttributeName: GSI3PK
+                KeyType: HASH
+              - AttributeName: GSI3SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+          - IndexName: GSI4
+            KeySchema:
+              - AttributeName: GSI4PK
+                KeyType: HASH
+              - AttributeName: GSI4SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+  
     ClubInvitesTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -615,7 +742,6 @@ resources:
                 KeyType: RANGE
             Projection:
               ProjectionType: ALL
-
         TimeToLiveSpecification:
           AttributeName: expiresAt
           Enabled: true

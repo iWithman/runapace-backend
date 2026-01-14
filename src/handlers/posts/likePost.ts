@@ -7,6 +7,7 @@ import { nowISO } from "../../utils/now";
 import { userPK, postLikesPK, postLikesSK } from "../../db/keys";
 import { buildNotification, createNotification } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 function ttlDays(days: number) {
   const sec = Math.floor(Date.now() / 1000);
@@ -17,6 +18,9 @@ export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
+
+    const active = await requireActiveUser(event, authed.userId);
+    if ((active as any).statusCode) return active;
 
     const postId = event.pathParameters?.postId as string;
     if (!postId) return errorJson(400, "BAD_REQUEST", "Missing postId", event);

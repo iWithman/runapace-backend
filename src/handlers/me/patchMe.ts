@@ -1,18 +1,32 @@
-import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { userPK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
-import { json } from "../../middleware/http";
+import { json, notFound } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { patchMeSchema } from "../../schemas/me.schema";
 import { nowISO } from "../../utils/now";
+import { syncMemberIndexesAcrossClubs } from "../../services/syncMemberIndexesAcrossClubs";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
   if ((authed as any).statusCode) return authed;
 
+  const active = await requireActiveUser(event, authed.userId);
+  if ((active as any).statusCode) return active;
+
   const body = await validateBody(event, patchMeSchema);
   if ((body as any).statusCode) return body;
+
+  const existingRes = await ddb.send(
+    new GetCommand({
+      TableName: process.env.USERS_TABLE!,
+      Key: { PK: userPK(authed.userId) }
+    })
+  );
+  const existing = existingRes.Item as any | undefined;
+  if (!existing) return notFound("User not found", event);
 
   const updatedAt = nowISO();
   const expr: string[] = ["#updatedAt = :updatedAt"];
@@ -45,6 +59,25 @@ export const handler = async (event: any) => {
       ConditionExpression: "attribute_exists(PK)"
     })
   );
+
+  const displayNameChanged =
+    body.displayName !== undefined && body.displayName !== (existing?.displayName ?? null);
+
+  const homeCityChanged =
+    body.homeCity !== undefined && body.homeCity !== (existing?.homeCity ?? null);
+
+  if (displayNameChanged || homeCityChanged) {
+    try {
+      await syncMemberIndexesAcrossClubs({
+        userId: authed.userId,
+        displayName: body.displayName !== undefined ? body.displayName : (existing?.displayName ?? null),
+        homeCity: body.homeCity !== undefined ? body.homeCity : (existing?.homeCity ?? null)
+      });
+    } catch (e) {
+      console.error("syncMemberIndexesAcrossClubs failed:", e);
+      // don’t fail the PATCH
+    }
+  }
 
   return json(200, { ok: true }, event);
 };

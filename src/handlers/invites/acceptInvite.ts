@@ -14,6 +14,7 @@ import { nowISO } from "../../utils/now";
 import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
 import { buildNotification, createNotification, fanoutNotifications } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 
 const INVITES_TABLE = process.env.CLUB_INVITES_TABLE!;
@@ -28,6 +29,9 @@ export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
+
+    const active = await requireActiveUser(event, authed.userId);
+  if ((active as any).statusCode) return active;
 
     const inviteId = event?.pathParameters?.inviteId as string;
     if (!inviteId) return errorJson(400, "BAD_REQUEST", "Missing inviteId", event);

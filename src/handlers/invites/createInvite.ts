@@ -20,6 +20,7 @@ import { nowISO } from "../../utils/now";
 
 import { buildNotification, createNotification } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 const findUserByEmailLower = async (emailLower: string) => {
   const res = await ddb.send(
@@ -41,6 +42,9 @@ export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
+
+    const active = await requireActiveUser(event, authed.userId);
+  if ((active as any).statusCode) return active;
 
     const clubId = event.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);

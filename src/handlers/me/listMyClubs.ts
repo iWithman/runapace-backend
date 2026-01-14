@@ -5,6 +5,7 @@ import { json, errorJson } from "../../middleware/http";
 import { clubMembersGsiPK, clubMembersGsiSK, clubPK } from "../../db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
 import { chunk } from "../../utils/batch";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 function parseClubIdFromClubSk(sk: string) {
   return sk?.startsWith("CLUB#") ? sk.slice("CLUB#".length) : sk;
@@ -14,6 +15,9 @@ export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
+
+    const active = await requireActiveUser(event, authed.userId);
+  if ((active as any).statusCode) return active;
 
     const limit = parseLimit(event?.queryStringParameters?.limit, 20, 50);
     const cursor = decodeCursor(event?.queryStringParameters?.cursor);

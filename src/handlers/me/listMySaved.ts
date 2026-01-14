@@ -5,6 +5,7 @@ import { json, errorJson } from "../../middleware/http";
 import { savedPK, clubPK } from "../../db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
 import { chunk } from "../../utils/batch";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 function parseClubIdFromSavedSk(sk: string) {
   // "CLUB#<clubId>"
@@ -15,6 +16,9 @@ export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
+
+    const active = await requireActiveUser(event, authed.userId);
+  if ((active as any).statusCode) return active;
 
     const limit = parseLimit(event?.queryStringParameters?.limit, 20, 50);
     const cursor = decodeCursor(event?.queryStringParameters?.cursor);

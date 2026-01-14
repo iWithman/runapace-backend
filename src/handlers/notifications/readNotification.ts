@@ -1,10 +1,14 @@
 import { badRequest, json, notFound } from "../../middleware/http";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { requireAuth } from "../../middleware/requireAuth";
 import { markNotificationRead } from "../../services/notificationService";
 
 export const handler = async (event: any) => {
-  const auth = requireAuth(event);
-  if ("statusCode" in auth) return auth;
+  const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
+  
+    const active = await requireActiveUser(event, authed.userId);
+    if ((active as any).statusCode) return active;
 
   const body = event.body ? JSON.parse(event.body) : null;
   const notificationId = body?.notificationId;
