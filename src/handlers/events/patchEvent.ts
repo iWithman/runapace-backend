@@ -1,115 +1,196 @@
-import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, notFound, errorJson } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
-import { patchEventSchema } from "../../schemas/event.schema";
-import { requirePermission } from "../../services/authzService";
-import { lookupEventById } from "../../services/eventLookup";
-import { nowISO } from "../../utils/now";
-import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
-import { notifyClubMembers } from "../../services/notificationService";
-import { actorLabel } from "../../lib/actorLabel";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb"
+import { ddb } from "../../db/dynamo"
+import { requireAuth } from "../../middleware/requireAuth"
+import { forbidden, json, notFound, errorJson } from "../../middleware/http"
+import { validateBody } from "../../middleware/validate"
+import { patchEventSchema } from "../../schemas/event.schema"
+import { requirePermission } from "../../services/authzService"
+import { lookupEventById } from "../../services/eventLookup"
+import { nowISO } from "../../utils/now"
+import { eventPK, eventSK } from "../../db/keys"
+import { listClubMemberUserIds } from "../../services/listClubMemberUserIds"
+import { notifyClubMembers } from "../../services/notificationService"
+import { actorLabel } from "../../lib/actorLabel"
+import { requireActiveUser } from "../../middleware/requireActiveUser"
 
 function summarizeChanges(existing: any, body: any) {
-  const changes: string[] = [];
+  const changes: string[] = []
 
-  if (body.title !== undefined && body.title !== existing.title) changes.push("title");
-  if (body.startAt !== undefined && body.startAt !== existing.startAt) changes.push("time");
-  if (body.location !== undefined && body.location !== (existing.location ?? null)) changes.push("location");
-  if (body.description !== undefined && body.description !== (existing.description ?? null)) changes.push("details");
+  if (body.title !== undefined && body.title !== existing.title) changes.push("title")
+  if (body.startAt !== undefined && body.startAt !== existing.startAt) changes.push("time")
+  if (body.location !== undefined && body.location !== (existing.location ?? null)) changes.push("location")
+  if (body.description !== undefined && body.description !== (existing.description ?? null)) changes.push("details")
+  if (body.status !== undefined && body.status !== (existing.status ?? "active")) changes.push("status")
 
-  if (!changes.length) return "updated an event";
-  if (changes.length === 1) return `updated the event ${changes[0]}`;
-  if (changes.length === 2) return `updated the event ${changes[0]} and ${changes[1]}`;
-  return `updated the event ${changes.slice(0, -1).join(", ")} and ${changes[changes.length - 1]}`;
+  if (!changes.length) return "updated an event"
+  if (changes.length === 1) return `updated the event ${changes[0]}`
+  if (changes.length === 2) return `updated the event ${changes[0]} and ${changes[1]}`
+  return `updated the event ${changes.slice(0, -1).join(", ")} and ${changes[changes.length - 1]}`
 }
 
 export const handler = async (event: any) => {
   try {
-    const authed = requireAuth(event);
-    if ((authed as any).statusCode) return authed;
+    const authed = requireAuth(event)
+    if ((authed as any).statusCode) return authed
 
-    const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    const active = await requireActiveUser(event, authed.userId)
+    if ((active as any).statusCode) return active
 
-    const clubId = event.pathParameters?.clubId as string;
-    const eventId = event.pathParameters?.eventId as string;
+    const clubId = event.pathParameters?.clubId as string
+    const eventId = event.pathParameters?.eventId as string
     if (!clubId || !eventId) {
-      return errorJson(400, "BAD_REQUEST", "Missing clubId/eventId", event);
+      return errorJson(400, "BAD_REQUEST", "Missing clubId/eventId", event)
     }
 
-    const authz = await requirePermission(clubId, authed.userId, "edit");
-    if (!authz.ok) return forbidden("Requires owner/admin/editor", event);
+    const authz = await requirePermission(clubId, authed.userId, "edit")
+    if (!authz.ok) return forbidden("Requires owner/admin/editor", event)
 
-    const body = await validateBody(event, patchEventSchema);
-    if ((body as any).statusCode) return body;
+    const body = await validateBody(event, patchEventSchema)
+    if ((body as any).statusCode) return body
 
-    const existing = await lookupEventById(clubId, eventId);
-    if (!existing) return notFound("Event not found", event);
+    const existing = await lookupEventById(clubId, eventId)
+    if (!existing) return notFound("Event not found", event)
 
-    const updatedAt = nowISO();
-    const sets: string[] = ["#updatedAt = :updatedAt"];
-    const names: any = { "#updatedAt": "updatedAt" };
-    const values: any = { ":updatedAt": updatedAt };
+    const updatedAt = nowISO()
 
-    const setField = (k: string, v: any) => {
-      names[`#${k}`] = k;
-      values[`:${k}`] = v;
-      sets.push(`#${k} = :${k}`);
-    };
+    const nextStatus = body.status ?? (existing.status ?? "active")
+    const nextCanceledAt =
+      body.status === undefined
+        ? (existing.canceledAt ?? null)
+        : body.status === "canceled"
+        ? nowISO()
+        : null
 
-    if (body.title !== undefined) setField("title", body.title);
-    if (body.startAt !== undefined) setField("startAt", body.startAt);
-    if (body.location !== undefined) setField("location", body.location);
-    if (body.description !== undefined) setField("description", body.description);
+    const nextStartAt = body.startAt ?? existing.startAt
+    const moving = nextStartAt !== existing.startAt
 
-    await ddb.send(
-      new UpdateCommand({
-        TableName: process.env.EVENTS_TABLE!,
-        Key: { PK: existing.PK, SK: existing.SK },
-        UpdateExpression: `SET ${sets.join(", ")}`,
-        ExpressionAttributeNames: names,
-        ExpressionAttributeValues: values,
-        ConditionExpression: "attribute_exists(PK)"
-      })
-    );
+    const basePreserve = { GSI1PK: `EVENT#${eventId}`, GSI1SK: `CLUB#${clubId}` };
+
+    const nextItem = {
+      ...basePreserve,
+
+      PK: eventPK(clubId),
+      SK: eventSK(nextStartAt, eventId),
+
+      clubId,
+      eventId,
+
+      title: body.title ?? existing.title,
+      startAt: nextStartAt,
+
+      location: body.location !== undefined ? body.location : (existing.location ?? null),
+      description: body.description !== undefined ? body.description : (existing.description ?? null),
+
+      status: nextStatus,
+      canceledAt: nextCanceledAt,
+
+      createdByUserId: existing.createdByUserId,
+      rsvpCount: existing.rsvpCount ?? 0,
+
+      createdAt: existing.createdAt,
+      updatedAt
+    }
+
+    if (!moving) {
+      await ddb.send(
+        new UpdateCommand({
+          TableName: process.env.EVENTS_TABLE!,
+          Key: { PK: existing.PK, SK: existing.SK },
+          UpdateExpression:
+            "SET #ua = :ua, #t = :t, #loc = :loc, #desc = :desc, #st = :st, #ca = :ca, " +
+            "#g1pk = if_not_exists(#g1pk, :g1pk), #g1sk = if_not_exists(#g1sk, :g1sk)",
+          ExpressionAttributeNames: {
+            "#ua": "updatedAt",
+            "#t": "title",
+            "#loc": "location",
+            "#desc": "description",
+            "#st": "status",
+            "#ca": "canceledAt",
+            "#g1pk": "GSI1PK",
+            "#g1sk": "GSI1SK"
+          },
+          ExpressionAttributeValues: {
+            ":ua": updatedAt,
+            ":t": nextItem.title,
+            ":loc": nextItem.location,
+            ":desc": nextItem.description,
+            ":st": nextItem.status,
+            ":ca": nextItem.canceledAt,
+            ":g1pk": `EVENT#${eventId}`,
+            ":g1sk": `CLUB#${clubId}`
+          },
+          ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)",
+        })
+      );
+    } else {
+      // MOVE item (startAt changes => SK changes)
+      await ddb.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: process.env.EVENTS_TABLE!,
+                Item: nextItem,
+                ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+              }
+            },
+            {
+              Delete: {
+                TableName: process.env.EVENTS_TABLE!,
+                Key: { PK: existing.PK, SK: existing.SK },
+                ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)"
+              }
+            }
+          ]
+        })
+      )
+    }
 
     try {
-      const memberIds = await listClubMemberUserIds(clubId);
+      const memberIds = await listClubMemberUserIds(clubId)
 
       const actor = {
-        displayName: null, // later: look up from UsersTable
-        email: (authed as any).email ?? null
-      };
+        displayName: null,
+        email: (authed as any).email ?? null,
+      }
 
-      const label = actorLabel(actor);
+      const label = actorLabel(actor)
+      const eventName = (body.title ?? existing.title ?? "an event") as string
+      const summary = summarizeChanges(existing, body)
 
-      const eventName = (body.title ?? existing.title ?? "an event") as string;
-      const summary = summarizeChanges(existing, body);
+      const type =
+        body.status === "canceled"
+          ? "EVENT_CANCELED"
+          : body.startAt !== undefined && body.startAt !== existing.startAt
+          ? "EVENT_RESCHEDULED"
+          : "EVENT_UPDATED"
+
+      const title =
+        type === "EVENT_CANCELED"
+          ? "Event canceled"
+          : type === "EVENT_RESCHEDULED"
+          ? "Event rescheduled"
+          : "Event updated"
 
       await notifyClubMembers({
         clubId,
         recipients: memberIds,
         actorUserId: authed.userId,
         actor,
-        type: "EVENT_UPDATED",
-        title: "Event updated",
+        type,
+        title,
         message: `${label} ${summary}: ${eventName}`,
         route: `/clubs/${clubId}/events/${eventId}`,
         entity: { kind: "event", id: eventId },
-        metadata: { clubId, eventId, action: "patched" }
-      });
-
-      console.log("EVENT_UPDATED notifications queued for", memberIds.length);
-    } catch (nerr) {
-      console.error("EVENT_UPDATED notifications failed:", nerr);
+        metadata: { clubId, eventId, action: moving ? "moved" : "patched" }
+      })
+    } catch (err) {
+      console.error("event notifications failed:", err)
     }
 
-    return json(200, { ok: true }, event);
+    return json(200, { ok: true, moved: moving, startAt: nextStartAt }, event)
   } catch (err) {
-    console.error("patchEvent error:", err);
-    return errorJson(500, "INTERNAL_ERROR", "Failed to patch event", event);
+    console.error("patchEvent error:", err)
+    return errorJson(500, "INTERNAL_ERROR", "Failed to patch event", event)
   }
-};
+}

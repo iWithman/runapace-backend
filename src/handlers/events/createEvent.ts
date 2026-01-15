@@ -13,6 +13,13 @@ import { notifyClubMembers } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 
+function eventGsi(clubId: string, eventId: string) {
+  return {
+    GSI1PK: `EVENT#${eventId}`,
+    GSI1SK: `CLUB#${clubId}`,
+  };
+}
+
 export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
@@ -34,21 +41,34 @@ export const handler = async (event: any) => {
     const createdAt = nowISO();
 
     const item = {
+      ...eventGsi(clubId, eventId),
       PK: eventPK(clubId),
       SK: eventSK(body.startAt, eventId),
       clubId,
       eventId,
       title: body.title,
       startAt: body.startAt,
-      location: body.location ?? null,
+      location: body.location,
       description: body.description ?? null,
+      status: "active",
+      canceledAt: null,
       createdByUserId: authed.userId,
       rsvpCount: 0,
       createdAt,
       updatedAt: createdAt
-    };
+    }
 
-    await ddb.send(new PutCommand({ TableName: process.env.EVENTS_TABLE!, Item: item }));
+
+
+    await ddb.send(
+      new PutCommand({
+        TableName: process.env.EVENTS_TABLE!,
+        Item: item,
+        ConditionExpression:
+          "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+      })
+    );
+
 
     try {
       const memberIds = await listClubMemberUserIds(clubId);

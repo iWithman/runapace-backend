@@ -19,7 +19,7 @@ export const handler = async (event: any) => {
   }
 
   try {
-    await markNotificationRead({ userId: auth.userId, notificationId, createdAt });
+    await markNotificationRead({ userId: authed.userId, notificationId, createdAt });
     return json(200, { ok: true }, event);
   } catch (e: any) {
     // Dynamo conditional check failure => item not found
