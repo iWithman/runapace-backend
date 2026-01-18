@@ -47,6 +47,13 @@ provider:
     FEEDBACK_GSI_STATUS: GSI2_STATUS
     FEEDBACK_GSI_ID: GSI3_FEEDBACKID
 
+    CLUB_ANALYTICS_DAILY_TABLE: ${self:service}-${sls:stage}-club-analytics-daily
+    CLUB_USER_ACTIVITY_TABLE: ${self:service}-${sls:stage}-club-user-activity
+    EVENT_ATTENDANCE_TABLE: ${self:service}-${sls:stage}-event-attendance
+    EVENT_CHECKINS_TABLE: ${self:service}-${sls:stage}-event-checkins
+    CHECKIN_TOKEN_SECRET: ${ssm:/run-n-clubs/${sls:stage}/checkinTokenSecret}
+
+
 
 
   iam:
@@ -417,6 +424,39 @@ functions:
           method: GET
           authorizer: cognitoJwt
 
+  getEventCheckinToken:
+    handler: src/handlers/events/getEventCheckinToken.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}/checkin-token
+          method: GET
+          authorizer: cognitoJwt
+
+  checkinEvent:
+    handler: src/handlers/events/checkinEvent.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}/checkin
+          method: POST
+          authorizer: cognitoJwt
+
+  listEventCheckins:
+    handler: src/handlers/events/listEventCheckins.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}/checkins
+          method: GET
+          authorizer: cognitoJwt
+
+  getEventAnalytics:
+    handler: src/handlers/events/getEventAnalytics.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/events/{eventId}/analytics
+          method: GET
+          authorizer: cognitoJwt
+
+
   presign:
     handler: src/handlers/media/presign.handler
     events:
@@ -505,6 +545,25 @@ functions:
           path: /notifications/unread-count
           method: GET
           authorizer: cognitoJwt
+
+
+  getClubAnalyticsSummary:
+    handler: src/handlers/analytics/getClubAnalyticsSummary.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/analytics/summary
+          method: GET
+          authorizer: cognitoJwt
+
+  getClubAnalyticsTimeseries:
+    handler: src/handlers/analytics/getClubAnalyticsTimeseries.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/analytics/timeseries
+          method: GET
+          authorizer: cognitoJwt
+
+
 
 resources:
   Resources:
@@ -962,6 +1021,95 @@ resources:
         TimeToLiveSpecification:
           AttributeName: ttl
           Enabled: true
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+
+    ClubAnalyticsDailyTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_ANALYTICS_DAILY_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    ClubUserActivityTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_USER_ACTIVITY_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    EventAttendanceTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENT_ATTENDANCE_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    EventCheckinsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENT_CHECKINS_TABLE}
+        BillingMode: PAY_PER_REQUEST
         AttributeDefinitions:
           - AttributeName: PK
             AttributeType: S

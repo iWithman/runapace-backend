@@ -22,6 +22,16 @@ function summarizeChanges(existing: any, body: any) {
   if (body.description !== undefined && body.description !== (existing.description ?? null)) changes.push("details")
   if (body.status !== undefined && body.status !== (existing.status ?? "active")) changes.push("status")
 
+  const prevLat = typeof existing.lat === "number" ? existing.lat : null
+  const prevLng = typeof existing.lng === "number" ? existing.lng : null
+  const nextLat = body.lat !== undefined ? (typeof body.lat === "number" ? body.lat : null) : prevLat
+  const nextLng = body.lng !== undefined ? (typeof body.lng === "number" ? body.lng : null) : prevLng
+  const prevR = typeof existing.checkinRadiusM === "number" ? existing.checkinRadiusM : 150
+  const nextR = body.checkinRadiusM !== undefined ? Number(body.checkinRadiusM) : prevR
+
+  const geoChanged = nextLat !== prevLat || nextLng !== prevLng || nextR !== prevR
+  if (geoChanged && !changes.includes("location")) changes.push("location")
+
   if (!changes.length) return "updated an event"
   if (changes.length === 1) return `updated the event ${changes[0]}`
   if (changes.length === 2) return `updated the event ${changes[0]} and ${changes[1]}`
@@ -64,7 +74,14 @@ export const handler = async (event: any) => {
     const nextStartAt = body.startAt ?? existing.startAt
     const moving = nextStartAt !== existing.startAt
 
-    const basePreserve = { GSI1PK: `EVENT#${eventId}`, GSI1SK: `CLUB#${clubId}` };
+    const prevLat = typeof existing.lat === "number" ? existing.lat : null
+    const prevLng = typeof existing.lng === "number" ? existing.lng : null
+    const nextLat = body.lat !== undefined ? (typeof body.lat === "number" ? body.lat : null) : prevLat
+    const nextLng = body.lng !== undefined ? (typeof body.lng === "number" ? body.lng : null) : prevLng
+    const prevR = typeof existing.checkinRadiusM === "number" ? existing.checkinRadiusM : 150
+    const nextR = body.checkinRadiusM !== undefined ? Number(body.checkinRadiusM) : prevR
+
+    const basePreserve = { GSI1PK: `EVENT#${eventId}`, GSI1SK: `CLUB#${clubId}` }
 
     const nextItem = {
       ...basePreserve,
@@ -88,7 +105,10 @@ export const handler = async (event: any) => {
       rsvpCount: existing.rsvpCount ?? 0,
 
       createdAt: existing.createdAt,
-      updatedAt
+      updatedAt,
+      lat: nextLat,
+      lng: nextLng,
+      checkinRadiusM: nextR
     }
 
     if (!moving) {
@@ -98,6 +118,7 @@ export const handler = async (event: any) => {
           Key: { PK: existing.PK, SK: existing.SK },
           UpdateExpression:
             "SET #ua = :ua, #t = :t, #loc = :loc, #desc = :desc, #st = :st, #ca = :ca, " +
+            "#lat = :lat, #lng = :lng, #rad = :rad, " +
             "#g1pk = if_not_exists(#g1pk, :g1pk), #g1sk = if_not_exists(#g1sk, :g1sk)",
           ExpressionAttributeNames: {
             "#ua": "updatedAt",
@@ -106,6 +127,9 @@ export const handler = async (event: any) => {
             "#desc": "description",
             "#st": "status",
             "#ca": "canceledAt",
+            "#lat": "lat",
+            "#lng": "lng",
+            "#rad": "checkinRadiusM",
             "#g1pk": "GSI1PK",
             "#g1sk": "GSI1SK"
           },
@@ -116,14 +140,19 @@ export const handler = async (event: any) => {
             ":desc": nextItem.description,
             ":st": nextItem.status,
             ":ca": nextItem.canceledAt,
+
+            // NEW
+            ":lat": nextItem.lat,
+            ":lng": nextItem.lng,
+            ":rad": nextItem.checkinRadiusM,
+
             ":g1pk": `EVENT#${eventId}`,
             ":g1sk": `CLUB#${clubId}`
           },
-          ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)",
+          ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)"
         })
-      );
+      )
     } else {
-      // MOVE item (startAt changes => SK changes)
       await ddb.send(
         new TransactWriteCommand({
           TransactItems: [
@@ -151,7 +180,7 @@ export const handler = async (event: any) => {
 
       const actor = {
         displayName: null,
-        email: (authed as any).email ?? null,
+        email: (authed as any).email ?? null
       }
 
       const label = actorLabel(actor)

@@ -1,11 +1,33 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
+import { json, errorJson, forbidden } from "../../middleware/http";
 import { eventPK, rsvpPK, rsvpSK } from "../../db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
 import { chunk } from "../../utils/batch";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { getUserRole } from "../../services/authzService";
+
+async function batchGetAll(params: any) {
+  const out: any[] = [];
+  let request = params;
+
+  for (let i = 0; i < 5; i++) {
+    const res = await ddb.send(new BatchGetCommand(request));
+
+    const tableName = Object.keys(request.RequestItems)[0];
+    const got = (res.Responses?.[tableName] ?? []) as any[];
+    out.push(...got);
+
+    const unprocessed = res.UnprocessedKeys;
+    const still = unprocessed && Object.keys(unprocessed).length ? unprocessed : null;
+    if (!still) break;
+
+    request = { RequestItems: still };
+  }
+
+  return out;
+}
 
 export const handler = async (event: any) => {
   try {
@@ -17,6 +39,9 @@ export const handler = async (event: any) => {
 
     const clubId = event?.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
+
+    const role = await getUserRole(clubId, authed.userId);
+    if (role === "none") return forbidden("Members only", event);
 
     const limit = parseLimit(event?.queryStringParameters?.limit, 20, 50);
     const cursor = decodeCursor(event?.queryStringParameters?.cursor);
@@ -32,28 +57,32 @@ export const handler = async (event: any) => {
       })
     );
 
-    const events = (q.Items ?? []) as any[];
+    const rawEvents = (q.Items ?? []) as any[];
+
+    const events = rawEvents.filter((e) => String(e?.status ?? "active") !== "canceled");
+
     const eventIds = events.map((e) => e.eventId).filter(Boolean);
 
     const rsvpedSet = new Set<string>();
 
     for (const group of chunk(eventIds, 100)) {
-      const res = await ddb.send(
-        new BatchGetCommand({
-          RequestItems: {
-            [process.env.EVENT_RSVPS_TABLE!]: {
-              Keys: group.map((eventId) => ({
-                PK: rsvpPK(eventId),
-                SK: rsvpSK(authed.userId)
-              }))
-            }
-          }
-        })
-      );
+      const tableName = process.env.EVENT_RSVPS_TABLE!;
+      const keys = group.map((eventId) => ({
+        PK: rsvpPK(eventId),
+        SK: rsvpSK(authed.userId)
+      }));
 
-      const rsvps = (res.Responses?.[process.env.EVENT_RSVPS_TABLE!] ?? []) as any[];
+      const rsvps = await batchGetAll({
+        RequestItems: {
+          [tableName]: {
+            Keys: keys,
+            ConsistentRead: true
+          }
+        }
+      });
+
       for (const r of rsvps) {
-        const eid = r.eventId || r.PK?.replace("EVENT#", "");
+        const eid = r.eventId || String(r.PK ?? "").replace("EVENT#", "");
         if (eid) rsvpedSet.add(eid);
       }
     }
@@ -66,13 +95,17 @@ export const handler = async (event: any) => {
       startAt: e.startAt ?? null,
       endAt: e.endAt ?? null,
       timezone: e.timezone ?? null,
-      location: e.location ?? e.location ?? null,
+      location: e.location ?? null,
+      status: e.status ?? "active",
       rsvpCount: e.rsvpCount ?? 0,
       rsvpedByMe: rsvpedSet.has(e.eventId),
+      checkedInCount: e.checkedInCount ?? 0,
+      checkinRadiusM: e.checkinRadiusM ?? 150,
+      lat: e.lat ?? null,
+      lng: e.lng ?? null,
       createdAt: e.createdAt ?? null,
       updatedAt: e.updatedAt ?? null
     })).filter(e => e.status !== "canceled")
-
 
     return json(
       200,

@@ -4,7 +4,7 @@ import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, notFound, errorJson } from "../../middleware/http";
 import { getUserRole } from "../../services/authzService";
 import { lookupEventById } from "../../services/eventLookup";
-import { rsvpPK, rsvpSK } from "../../db/keys";
+import { rsvpPK, rsvpSK, checkinPK, checkinSK } from "../../db/keys";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
@@ -13,7 +13,7 @@ export const handler = async (event: any) => {
     if ((authed as any).statusCode) return authed;
 
     const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    if ((active as any).statusCode) return active;
 
     const clubId = event.pathParameters?.clubId as string;
     const eventId = event.pathParameters?.eventId as string;
@@ -27,19 +27,35 @@ export const handler = async (event: any) => {
     const item = await lookupEventById(clubId, eventId);
     if (!item) return notFound("Event not found", event);
 
-    const rsvpRes = await ddb.send(
-      new GetCommand({
-        TableName: process.env.EVENT_RSVPS_TABLE!,
-        Key: {
-          PK: rsvpPK(eventId),
-          SK: rsvpSK(authed.userId),
-        },
-      })
-    );
+    const [rsvpRes, checkinRes] = await Promise.all([
+      ddb.send(
+        new GetCommand({
+          TableName: process.env.EVENT_RSVPS_TABLE!,
+          Key: { PK: rsvpPK(eventId), SK: rsvpSK(authed.userId) },
+          ConsistentRead: true
+        })
+      ),
+      ddb.send(
+        new GetCommand({
+          TableName: process.env.EVENT_CHECKINS_TABLE!,
+          Key: { PK: checkinPK(eventId), SK: checkinSK(authed.userId) },
+          ConsistentRead: true
+        })
+      )
+    ]);
 
     const rsvpedByMe = !!rsvpRes.Item;
+    const checkedInByMe = !!checkinRes.Item;
 
-    return json(200, { ...item, rsvpedByMe, goingByMe: rsvpedByMe }, event);
+    return json(
+      200,
+      {
+        ...item,
+        rsvpedByMe,
+        checkedInByMe
+      },
+      event
+    );
   } catch (err) {
     console.error("getEvent error:", err);
     return errorJson(500, "INTERNAL_ERROR", "Failed to get event", event);

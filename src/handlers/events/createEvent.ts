@@ -26,7 +26,7 @@ export const handler = async (event: any) => {
     if ((authed as any).statusCode) return authed;
 
     const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    if ((active as any).statusCode) return active;
 
     const clubId = event.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
@@ -36,6 +36,11 @@ export const handler = async (event: any) => {
 
     const body = await validateBody(event, createEventSchema);
     if ((body as any).statusCode) return body;
+
+    const lat = typeof body.lat === "number" ? body.lat : null;
+    const lng = typeof body.lng === "number" ? body.lng : null;
+    const checkinRadiusM = typeof body.checkinRadiusM === "number" ? body.checkinRadiusM : 150;
+
 
     const eventId = nanoid();
     const createdAt = nowISO();
@@ -55,7 +60,10 @@ export const handler = async (event: any) => {
       createdByUserId: authed.userId,
       rsvpCount: 0,
       createdAt,
-      updatedAt: createdAt
+      updatedAt: createdAt,
+      lat,
+      lng,
+      checkinRadiusM
     }
 
 

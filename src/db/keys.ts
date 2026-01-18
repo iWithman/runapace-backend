@@ -35,3 +35,20 @@ export const rsvpGsiSK = (startAt: string, eventId: string) => `START#${startAt}
 
 export const savedPK = (userId: string) => `USER#${userId}`;
 export const savedSK = (clubId: string) => `CLUB#${clubId}`;
+
+export const clubAnalyticsPK = (clubId: string) => `CLUB#${clubId}`;
+export const clubAnalyticsSK = (day: string) => `DAY#${day}`; // day = YYYY-MM-DD
+
+export const clubUserActivityPK = (clubId: string) => `CLUB#${clubId}`;
+export const clubUserActivitySK = (userId: string) => `USER#${userId}`;
+export const clubUserActivityGsiPK = (clubId: string) => `CLUB#${clubId}`;
+export const clubUserActivityGsiSK = (iso: string, userId: string) =>
+  `LASTACTIVE#${iso}#USER#${userId}`;
+
+export const attendancePK = (eventId: string) => `EVENT#${eventId}`;
+export const attendanceSK = (userId: string) => `USER#${userId}`;
+
+export const checkinPK = (eventId: string) => `EVENT#${eventId}`;
+export const checkinSK = (userId: string) => `USER#${userId}`;
+export const checkinGsiPK = (userId: string) => `USER#${userId}`;
+export const checkinGsiSK = (checkedInAt: string, eventId: string) => `TS#${checkedInAt}#EVENT#${eventId}`;
