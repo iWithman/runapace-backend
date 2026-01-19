@@ -100,7 +100,7 @@ export const handler = async (event: any) => {
           message: `${label} liked your post`,
           clubId: post.clubId ?? null,
           entity: { kind: "post", id: postId },
-          route: `/posts/${postId}`, 
+          route: `/clubs/${post.clubId}`, 
           metadata: { postId, clubId: post.clubId ?? null, action: "like" },
 
           ttl: ttlDays(14)

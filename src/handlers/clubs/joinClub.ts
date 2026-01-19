@@ -51,7 +51,7 @@ async function notifyAdminsNewMember(params: {
       message: `${label} joined ${clubName}`,
       clubId: params.clubId,
       entity: { kind: "member", id: params.actorUserId },
-      route: `/clubs/${params.clubId}/members`,
+      route: `/clubs/${params.clubId}/members/${params.actorUserId}`,
       metadata: { clubId: params.clubId, userId: params.actorUserId, action: "joined" },
     })
   );
