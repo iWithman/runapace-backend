@@ -10,6 +10,7 @@ import {
   clubAnalyticsSK,
   clubUserActivityGsiPK
 } from "../../db/keys";
+import { requireEntitlement } from "../../billing/guards";
 
 function dayFromIso(iso: string) {
   return iso.slice(0, 10);
@@ -73,6 +74,10 @@ export const handler = async (event: any) => {
 
     const guard = await requireClubAdminOrOwner(clubId, authed.userId, event);
     if (guard) return guard;
+
+    const gate = await requireEntitlement(clubId, "advancedAnalytics", event);
+    if (gate) return gate;
+
 
     const daysParam = getQueryParam(event, "days");
     const windowDays =

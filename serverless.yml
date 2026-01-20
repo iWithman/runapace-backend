@@ -53,7 +53,7 @@ provider:
     EVENT_CHECKINS_TABLE: ${self:service}-${sls:stage}-event-checkins
     CHECKIN_TOKEN_SECRET: ${ssm:/run-n-clubs/${sls:stage}/checkinTokenSecret}
 
-
+    CLUB_BILLING_TABLE: ${self:service}-${sls:stage}-club-billing
 
 
   iam:
@@ -563,6 +563,23 @@ functions:
           method: GET
           authorizer: cognitoJwt
 
+
+  getClubSubscription:
+    handler: src/handlers/clubs/getSubscription.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/subscription
+          method: GET
+          authorizer: cognitoJwt
+
+
+  devSetClubSubscriptionPlan:
+    handler: src/handlers/clubs/devSetSubscriptionPlan.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/subscription/dev/set-plan
+          authorizer: cognitoJwt
 
 
 resources:
@@ -1133,3 +1150,34 @@ resources:
                 KeyType: RANGE
             Projection:
               ProjectionType: ALL
+
+
+    ClubBillingTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_BILLING_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+
