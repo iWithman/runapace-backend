@@ -1,9 +1,11 @@
-import { PutCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
+
 import { nanoid } from "nanoid";
 import { ddb } from "../../db/dynamo";
 import { eventPK, eventSK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, errorJson } from "../../middleware/http";
+import { forbidden, json, errorJson, planLimit } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { createEventSchema } from "../../schemas/event.schema";
 import { requirePermission } from "../../services/authzService";
@@ -16,8 +18,43 @@ import { requireActiveUser } from "../../middleware/requireActiveUser";
 function eventGsi(clubId: string, eventId: string) {
   return {
     GSI1PK: `EVENT#${eventId}`,
-    GSI1SK: `CLUB#${clubId}`,
+    GSI1SK: `CLUB#${clubId}`
   };
+}
+
+async function countUpcomingActiveEvents(clubId: string, nowIso: string) {
+  const pk = eventPK(clubId);
+  const skMin = `EVENT#${nowIso}`;
+
+  let count = 0;
+  let lastKey: any = undefined;
+
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.EVENTS_TABLE!,
+        KeyConditionExpression: "PK = :pk AND SK >= :skMin",
+        ExpressionAttributeValues: {
+          ":pk": pk,
+          ":skMin": skMin,
+          ":active": "active",
+          ":null": null
+        },
+        ExpressionAttributeNames: {
+          "#status": "status",
+          "#canceledAt": "canceledAt"
+        },
+        FilterExpression: "#status = :active AND (#canceledAt = :null OR attribute_not_exists(#canceledAt))",
+        ExclusiveStartKey: lastKey,
+        Select: "COUNT"
+      })
+    );
+
+    count += res.Count ?? 0;
+    lastKey = res.LastEvaluatedKey;
+  } while (lastKey);
+
+  return count;
 }
 
 export const handler = async (event: any) => {
@@ -33,6 +70,27 @@ export const handler = async (event: any) => {
 
     const authz = await requirePermission(clubId, authed.userId, "edit");
     if (!authz.ok) return forbidden("Requires owner/admin/editor", event);
+
+    const sub = await getSubscriptionOrDefault(clubId, club.ownerUserId);
+
+    if (sub.plan === "free") {
+      const now = nowISO();
+      const activeUpcoming = await countUpcomingActiveEvents(clubId, now);
+
+      if (activeUpcoming >= 1) {
+        return planLimit(
+          "Free plan allows 1 active upcoming event. Upgrade to Pro for unlimited events.",
+          {
+            feature: "events",
+            limit: 1,
+            used: activeUpcoming,
+            period: "total",
+            plan: "free"
+          },
+          event
+        );
+      }
+    }
 
     const body = await validateBody(event, createEventSchema);
     if ((body as any).statusCode) return body;

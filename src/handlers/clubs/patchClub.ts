@@ -9,6 +9,8 @@ import { patchClubSchema } from "../../schemas/club.schema";
 import { requirePermission } from "../../services/authzService";
 import { nowISO } from "../../utils/now";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { getClubById } from "../../middleware/requireClubOwner";
+import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -75,7 +77,20 @@ export const handler = async (event: any) => {
   if (body.about !== undefined) setField("about", body.about);
   if (body.imageKey !== undefined) setField("imageKey", body.imageKey);
   if (body.imageUrl !== undefined) setField("imageUrl", body.imageUrl);
-  if (body.allowMemberPosts !== undefined) setField("allowMemberPosts", body.allowMemberPosts);
+  if (body.allowMemberPosts !== undefined) {
+    if (body.allowMemberPosts === true) {
+      const club = await getClubById(clubId);
+      if (!club) return forbidden("Club not found", event);
+
+      const sub = await getSubscriptionOrDefault(clubId, club.ownerUserId);
+      if (sub.plan !== "pro") {
+        return forbidden("Requires Pro to enable member posts", event);
+      }
+    }
+
+    setField("allowMemberPosts", body.allowMemberPosts);
+  }
+
   if (body.visibility !== undefined) setField("visibility", body.visibility);
 
   if (body.meetupLocation !== undefined) setField("meetupLocation", body.meetupLocation);

@@ -21,6 +21,9 @@ import { nowISO } from "../../utils/now";
 import { buildNotification, createNotification } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { requireProForAdmin } from "../../billing/adminGate";
+import { getClubById } from "../../middleware/requireClubOwner";
+import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
 
 const findUserByEmailLower = async (emailLower: string) => {
   const res = await ddb.send(
@@ -44,7 +47,7 @@ export const handler = async (event: any) => {
     if ((authed as any).statusCode) return authed;
 
     const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    if ((active as any).statusCode) return active;
 
     const clubId = event.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
@@ -52,8 +55,22 @@ export const handler = async (event: any) => {
     const authz = await requirePermission(clubId, authed.userId, "manage");
     if (!authz.ok) return forbidden("Requires owner/admin", event);
 
+    // Free plan: owner-only club, no invites
+    const cuurentClub = await getClubById(clubId);
+    if (!cuurentClub) return notFound("Club not found", event);
+
+    const sub = await getSubscriptionOrDefault(clubId, cuurentClub.ownerUserId);
+    if (sub.plan === "free") {
+      return forbidden("Invites require Pro", event);
+    }
+
     const body = await validateBody(event, createInviteSchema);
     if ((body as any).statusCode) return body;
+
+    if (body.role === "admin") {
+      const gate = await requireProForAdmin(clubId, event);
+      if (gate) return gate;
+    }
 
     const createdAt = nowISO();
     const emailLower = body.email.toLowerCase();
@@ -78,7 +95,7 @@ export const handler = async (event: any) => {
     const existingInvite = await ddb.send(
       new GetCommand({
         TableName: process.env.CLUB_INVITES_TABLE!,
-        Key: { PK: invitePK(clubId), SK: inviteEmailSK(emailLower) }
+        Key: { PK: invitePK(clubId), SK: inviteEmailSK(emailLower) },
       })
     );
 
@@ -117,7 +134,10 @@ export const handler = async (event: any) => {
       const mem = await ddb.send(
         new GetCommand({
           TableName: process.env.CLUB_MEMBERS_TABLE!,
-          Key: { PK: clubMembersPK(clubId), SK: clubMembersSK(invitedUser.userId) }
+          Key: {
+            PK: clubMembersPK(clubId),
+            SK: clubMembersSK(invitedUser.userId)
+          }
         })
       );
 
@@ -185,8 +205,8 @@ export const handler = async (event: any) => {
 
         await createNotification(notif);
         console.log("CLUB_INVITE notification created for", invitedUser.userId);
-      } catch (nerr) {
-        console.error("CLUB_INVITE notification failed:", nerr);
+      } catch (err) {
+        console.error("CLUB_INVITE notification failed:", err);
       }
     } else {
       console.log("Invitee not registered (no userId) or invitee is inviter; skipping in-app notification");

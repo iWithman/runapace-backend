@@ -1,14 +1,11 @@
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../db/dynamo";
-import { userPK } from "../../../db/keys";
-import { requireAuth } from "../../../middleware/requireAuth";
-import { forbidden, json, notFound, badRequest } from "../../../middleware/http";
-import { nowISO } from "../../../utils/now";
+import { forbidden, json, notFound, badRequest } from "../../middleware/http";
+import { nowISO } from "../../utils/now";
+import { requireAuth } from "../../middleware/requireAuth";
+import { userPK } from "../../db/keys";
+import { ddb } from "../../db/dynamo";
 
-// ✅ simple admin gate (adjust to your auth model)
 function requirePlatformAdmin(authed: any) {
-  // If you have a claim like `custom:role=platform-admin`, use that.
-  // Otherwise replace with your own logic.
   const role =
     (authed as any)?.claims?.["custom:role"] ||
     (authed as any)?.role ||
@@ -28,7 +25,6 @@ export const handler = async (event: any) => {
   const targetUserId = event.pathParameters?.userId as string;
   if (!targetUserId) return badRequest("Missing userId", event);
 
-  // Ensure user exists
   const existing = await ddb.send(
     new GetCommand({
       TableName: process.env.USERS_TABLE!,
@@ -47,11 +43,11 @@ export const handler = async (event: any) => {
       UpdateExpression: "SET #status = :s, #updatedAt = :t",
       ExpressionAttributeNames: {
         "#status": "status",
-        "#updatedAt": "updatedAt",
+        "#updatedAt": "updatedAt"
       },
       ExpressionAttributeValues: {
-        ":s": "disabled", // ✅ or "deleted" if you prefer
-        ":t": now,
+        ":s": "disabled", 
+        ":t": now
       },
       ConditionExpression: "attribute_exists(PK)",
     })

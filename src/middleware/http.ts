@@ -22,6 +22,35 @@ export const errorJson = (statusCode: number, code: string, message: string, eve
   };
 };
 
+export const planLimit = (
+  message: string,
+  details: {
+    feature: string;
+    limit?: number;
+    used?: number;
+    period?: "month" | "total";
+    resetsAt?: string;
+    plan?: string;
+  },
+  event?: any
+) => {
+  const requestId = event ? requestIdFrom(event) : undefined;
+
+  return {
+    statusCode: 403,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      requestId,
+      error: {
+        code: "PLAN_LIMIT",
+        message,
+        details,
+      },
+    }),
+  };
+};
+
+
 export const badRequest = (message = "Bad Request", event?: any) =>
   errorJson(400, "BAD_REQUEST", message, event);
 

@@ -7,6 +7,7 @@ import { validateBody } from "../../middleware/validate";
 import { changeRoleSchema } from "../../schemas/club.schema";
 import { requirePermission } from "../../services/authzService";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { requireProForAdmin } from "../../billing/adminGate";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -26,6 +27,12 @@ export const handler = async (event: any) => {
   if ((body as any).statusCode) return body;
 
   if (body.role === "owner" && authz.role !== "owner") return forbidden("Only owner can assign owner", event);
+
+  if (body.role === "admin") {
+    const gate = await requireProForAdmin(clubId, event);
+    if (gate) return gate;
+  }
+
 
   await ddb.send(
     new UpdateCommand({

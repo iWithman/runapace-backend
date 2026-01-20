@@ -17,6 +17,7 @@ export const PLANS: Record<
       maxActiveEvents: number;
       maxMembers: number;
       maxAdmins: number;
+      maxPostsPerMonth: number;
     };
     entitlements: Record<EntitlementKey, boolean>;
   }
@@ -25,9 +26,10 @@ export const PLANS: Record<
     rank: 0,
     limits: {
       maxClubs: 1,
-      maxActiveEvents: 2,
+      maxActiveEvents: 1,
       maxMembers: 50,
-      maxAdmins: 1
+      maxAdmins: 1,
+      maxPostsPerMonth: 10
     },
     entitlements: {
       advancedAnalytics: false,

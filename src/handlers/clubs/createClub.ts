@@ -16,6 +16,9 @@ import { createClubSchema } from "../../schemas/club.schema";
 import { nowISO } from "../../utils/now";
 import { nanoid } from "nanoid";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { getClubById } from "../../middleware/requireClubOwner";
+import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
+import { forbidden } from "../../middleware/http";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 const bibDigits = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
@@ -71,6 +74,19 @@ export const handler = async (event: any) => {
       GSI_GEO_SK = `CLUB#${clubId}`;
     }
 
+    const club = await getClubById(clubId);
+    if (!club) return forbidden("Club not found", event);
+
+    const sub = await getSubscriptionOrDefault(clubId, club.ownerUserId);
+
+    const canEnableMemberPosts = sub.plan === "pro";
+
+    if (body.allowMemberPosts && !canEnableMemberPosts) {
+      return forbidden("Requires Pro to enable member posts", event);
+    }
+
+    const allowMemberPosts = canEnableMemberPosts && !!body.allowMemberPosts;
+
     const clubItem: any = {
       PK: clubPK(clubId),
       clubId,
@@ -80,7 +96,7 @@ export const handler = async (event: any) => {
       imageKey: body.imageKey ?? null,
       imageUrl: body.imageUrl ?? null,
       ownerUserId: authed.userId,
-      allowMemberPosts: body.allowMemberPosts ?? false,
+      allowMemberPosts,
       visibility: body.visibility ?? "public",
       memberCount: 1,
       meetupLocation: body.meetupLocation,

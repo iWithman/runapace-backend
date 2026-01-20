@@ -53,7 +53,6 @@ export const checkinSK = (userId: string) => `USER#${userId}`;
 export const checkinGsiPK = (userId: string) => `USER#${userId}`;
 export const checkinGsiSK = (checkedInAt: string, eventId: string) => `TS#${checkedInAt}#EVENT#${eventId}`;
 
-
 export const clubBillingPK = (clubId: string) => `CLUB#${clubId}`;
 export const clubBillingSK = () => `BILLING#SUBSCRIPTION`;
 

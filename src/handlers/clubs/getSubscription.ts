@@ -1,3 +1,4 @@
+import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { requireAuth } from "../../middleware/requireAuth";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { json, errorJson, forbidden } from "../../middleware/http";
@@ -5,6 +6,36 @@ import { getUserRole, isMember } from "../../services/authzService";
 import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
 import { PLANS } from "../../billing/plans";
 import { getClubById } from "../../middleware/requireClubOwner";
+import { postPK } from "../../db/keys";
+import { ddb } from "../../db/dynamo";
+
+async function countPostsSince(clubId: string, sinceIso: string) {
+  const pk = postPK(clubId);
+  const skMin = `POST#${sinceIso}`; // SK = POST#{createdAt}#{postId}
+
+  let count = 0;
+  let lastKey: any = undefined;
+
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.POSTS_TABLE!,
+        KeyConditionExpression: "PK = :pk AND SK >= :skMin",
+        ExpressionAttributeValues: {
+          ":pk": pk,
+          ":skMin": skMin,
+        },
+        ExclusiveStartKey: lastKey,
+        Select: "COUNT",
+      })
+    );
+
+    count += res.Count ?? 0;
+    lastKey = res.LastEvaluatedKey;
+  } while (lastKey);
+
+  return count;
+}
 
 export const handler = async (event: any) => {
   try {
@@ -17,15 +48,51 @@ export const handler = async (event: any) => {
     const clubId = event.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
 
-    const role = await getUserRole(clubId, authed.userId);
-    if (!isMember(role)) return forbidden("Members only", event);
-
     const club = await getClubById(clubId);
     if (!club) return errorJson(404, "NOT_FOUND", "Club not found", event);
+
+    const isOwner = club.ownerUserId === authed.userId;
+
+    if (!isOwner) {
+      const role = await getUserRole(clubId, authed.userId);
+      if (!isMember(role)) return forbidden("Members only", event);
+    }
 
     const sub = await getSubscriptionOrDefault(clubId, club.ownerUserId);
 
     const planCfg = PLANS[sub.plan];
+
+    const POSTS_FREE_LIMIT = planCfg.limits.maxPostsPerMonth ?? 10;
+
+    let posts: null | {
+      limit: number;
+      used: number;
+      remaining: number;
+      period: "month";
+      periodStart: string;
+      periodEnd: string;
+      resetsAt: string; 
+    } = null;
+
+    if (sub.plan === "free") {
+      const now = new Date().toISOString();
+      const periodStart = monthStartIsoUTC(now);
+      const periodEnd = nextMonthStartIsoUTC(now);
+
+      const used = await countPostsSince(clubId, periodStart);
+      const remaining = Math.max(0, POSTS_FREE_LIMIT - used);
+
+      posts = {
+        limit: POSTS_FREE_LIMIT,
+        used,
+        remaining,
+        period: "month",
+        periodStart,
+        periodEnd,
+        resetsAt: periodEnd
+      };
+    }
+
 
     return json(
       200,
@@ -38,6 +105,7 @@ export const handler = async (event: any) => {
 
         limits: planCfg.limits,
         entitlements: planCfg.entitlements,
+        posts,
 
         isOwner: club.ownerUserId === authed.userId,
         ownerUserId: club.ownerUserId

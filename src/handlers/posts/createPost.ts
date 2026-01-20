@@ -1,7 +1,7 @@
-import { PutCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, notFound, errorJson } from "../../middleware/http";
+import { forbidden, json, notFound, errorJson, planLimit } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { createPostSchema } from "../../schemas/post.schema";
 import { getUserRole, canPost } from "../../services/authzService";
@@ -12,6 +12,37 @@ import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
 import { notifyClubMembers } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
+import { PLANS } from "../../billing/plans";
+import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../utils/months";
+
+async function countPostsSince(clubId: string, sinceIso: string) {
+  const pk = postPK(clubId);
+  const skMin = `POST#${sinceIso}`;
+
+  let count = 0;
+  let lastKey: any = undefined;
+
+  do {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.POSTS_TABLE!,
+        KeyConditionExpression: "PK = :pk AND SK >= :skMin",
+        ExpressionAttributeValues: {
+          ":pk": pk,
+          ":skMin": skMin
+        },
+        ExclusiveStartKey: lastKey,
+        Select: "COUNT"
+      })
+    );
+
+    count += res.Count ?? 0;
+    lastKey = res.LastEvaluatedKey;
+  } while (lastKey);
+
+  return count;
+}
 
 export const handler = async (event: any) => {
   try {
@@ -33,11 +64,42 @@ export const handler = async (event: any) => {
     const club = clubRes.Item as any;
     if (!club) return notFound("Club not found", event);
 
+    const sub = await getSubscriptionOrDefault(clubId, club.ownerUserId);
+    const planCfg = PLANS[sub.plan];
+    
+    const POSTS_FREE_LIMIT = planCfg.limits.maxPostsPerMonth ?? 10;
+
     const role = await getUserRole(clubId, authed.userId);
     const member = role !== "none";
+    const isOwner = club.ownerUserId === authed.userId;
 
-    if (!canPost(role, member, !!club.allowMemberPosts)) {
-      return forbidden("You do not have permission to post in this club", event);
+    if (sub.plan === "free") {
+      if (!isOwner) {
+        return forbidden("Only the club owner can post on the Free plan", event);
+      }
+
+      const now = nowISO();
+      const since = monthStartIsoUTC(now);
+      const postsThisMonth = await countPostsSince(clubId, since);
+
+      if (postsThisMonth >= 10) {
+        return planLimit(
+          "Free plan allows 10 posts per month. Upgrade to Pro for unlimited posts.",
+          {
+            feature: "posts",
+            limit: POSTS_FREE_LIMIT,
+            used: postsThisMonth,
+            period: "month",
+            resetsAt: nextMonthStartIsoUTC(now),
+            plan: "free"
+          },
+          event
+        );
+      }
+    } else {
+      if (!canPost(role, member, !!club.allowMemberPosts)) {
+        return forbidden("You do not have permission to post in this club", event);
+      }
     }
 
     const userRes = await ddb.send(
@@ -78,7 +140,7 @@ export const handler = async (event: any) => {
       const meRes = await ddb.send(
         new GetCommand({
           TableName: process.env.USERS_TABLE!,
-          Key: { PK: userPK(authed.userId) },
+          Key: { PK: userPK(authed.userId) }
         })
       );
 
@@ -86,7 +148,7 @@ export const handler = async (event: any) => {
 
       const actor = {
         displayName: me?.displayName ?? null,
-        email: authed.email ?? null,
+        email: authed.email ?? null
       };
       const label = actorLabel(actor);
 
