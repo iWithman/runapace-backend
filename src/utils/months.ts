@@ -11,3 +11,5 @@ export function nextMonthStartIsoUTC(nowIso: string) {
   const m = d.getUTCMonth();
   return new Date(Date.UTC(y, m + 1, 1, 0, 0, 0, 0)).toISOString();
 }
+
+

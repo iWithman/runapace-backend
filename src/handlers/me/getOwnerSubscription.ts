@@ -1,0 +1,56 @@
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
+import { ddb } from "../../db/dynamo";
+import { userPK } from "../../db/keys";
+import { requireAuth } from "../../middleware/requireAuth";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { json, errorJson } from "../../middleware/http";
+
+type OwnerPlan = "free" | "pro";
+
+function clubLimitForPlan(plan: OwnerPlan) {
+  return plan === "pro" ? 3 : 1;
+}
+
+export const handler = async (event: any) => {
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
+
+    const active = await requireActiveUser(event, authed.userId);
+    if ((active as any).statusCode) return active;
+
+    const res = await ddb.send(
+      new GetCommand({
+        TableName: process.env.USERS_TABLE!,
+        Key: { PK: userPK(authed.userId) },
+        ProjectionExpression: "#ownerPlan, #ownedClubCount, #ownerPlanExpiresAt",
+        ExpressionAttributeNames: {
+          "#ownerPlan": "ownerPlan",
+          "#ownedClubCount": "ownedClubCount",
+          "#ownerPlanExpiresAt": "ownerPlanExpiresAt"
+        }
+      })
+    );
+
+    const ownerPlan = ((res.Item as any)?.ownerPlan ?? "free") as OwnerPlan;
+    const ownedClubCount = Number((res.Item as any)?.ownedClubCount ?? 0);
+    const ownerPlanExpiresAt = (res.Item as any)?.ownerPlanExpiresAt ?? null;
+
+    const clubLimit = clubLimitForPlan(ownerPlan);
+
+    return json(
+      200,
+      {
+        ownerPlan,
+        ownerPlanExpiresAt,
+        clubLimit,
+        ownedClubCount,
+        clubsRemaining: Math.max(0, clubLimit - ownedClubCount)
+      },
+      event
+    );
+  } catch (e) {
+    console.error("getOwnerSubscription error", e);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to load subscription", event);
+  }
+};

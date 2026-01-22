@@ -1,5 +1,6 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { geohashEncode, geoPrefixLengthForRadiusMiles } from "../../utils/geo";
+import { nanoid } from "nanoid";
+
 import { ddb } from "../../db/dynamo";
 import {
   clubPK,
@@ -9,16 +10,14 @@ import {
   clubMembersGsiSK,
   userPK
 } from "../../db/keys";
+
+import { geohashEncode, geoPrefixLengthForRadiusMiles } from "../../utils/geo";
 import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
+import { json, errorJson, forbidden, planLimit } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { createClubSchema } from "../../schemas/club.schema";
 import { nowISO } from "../../utils/now";
-import { nanoid } from "nanoid";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { getClubById } from "../../middleware/requireClubOwner";
-import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
-import { forbidden } from "../../middleware/http";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 const bibDigits = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
@@ -32,20 +31,52 @@ export const handler = async (event: any) => {
     const active = await requireActiveUser(event, authed.userId);
     if ((active as any).statusCode) return active;
 
-
     const body = await validateBody(event, createClubSchema);
     if ((body as any).statusCode) return body;
 
-    const clubId = nanoid();
     const createdAt = nowISO();
+    const clubId = nanoid();
 
     const meRes = await ddb.send(
       new GetCommand({
         TableName: process.env.USERS_TABLE!,
-        Key: { PK: userPK(authed.userId) }
+        Key: { PK: userPK(authed.userId) },
+        ProjectionExpression:
+          "#userId, #displayName, #homeCity, #avatarKey, #bibId, #ownerPlan, #ownedClubCount",
+        ExpressionAttributeNames: {
+          "#userId": "userId",
+          "#displayName": "displayName",
+          "#homeCity": "homeCity",
+          "#avatarKey": "avatarKey",
+          "#bibId": "bibId",
+          "#ownerPlan": "ownerPlan",
+          "#ownedClubCount": "ownedClubCount"
+        }
       })
     );
+
     const me = meRes.Item as any | undefined;
+    const ownerPlan = ((me?.ownerPlan ?? "free") as "free" | "pro");
+
+    const ownedClubCount = Number((meRes.Item as any)?.ownedClubCount ?? 0);
+
+    const limit = ownerPlan === "pro" ? 3 : 1;
+
+    if (ownedClubCount >= limit) {
+      return planLimit(
+        ownerPlan === "pro"
+          ? "Pro plan allows up to 3 clubs."
+          : "Free plan allows 1 club. Upgrade to Pro to create up to 3 clubs.",
+        {
+          feature: "clubs",
+          plan: ownerPlan,
+          limit,
+          used: ownedClubCount,
+          period: "total"
+        },
+        event
+      );
+    }
 
     const displayName = me?.displayName ?? null;
     const displayNameLower = lower(displayName);
@@ -58,6 +89,7 @@ export const handler = async (event: any) => {
     const bibId = me?.bibId ?? null;
     const bibNormalized = bibId != null ? bibPad6(bibDigits(String(bibId))) : "";
 
+    // Geo (optional)
     const lat = body.lat;
     const lng = body.lng;
 
@@ -74,58 +106,59 @@ export const handler = async (event: any) => {
       GSI_GEO_SK = `CLUB#${clubId}`;
     }
 
-    const club = await getClubById(clubId);
-    if (!club) return forbidden("Club not found", event);
-
-    const sub = await getSubscriptionOrDefault(clubId, club.ownerUserId);
-
-    const canEnableMemberPosts = sub.plan === "pro";
-
-    if (body.allowMemberPosts && !canEnableMemberPosts) {
+    const allowMemberPosts = ownerPlan === "pro" ? !!body.allowMemberPosts : false;
+    if (body.allowMemberPosts && ownerPlan !== "pro") {
       return forbidden("Requires Pro to enable member posts", event);
     }
-
-    const allowMemberPosts = canEnableMemberPosts && !!body.allowMemberPosts;
 
     const clubItem: any = {
       PK: clubPK(clubId),
       clubId,
+
       name: body.name,
       homeCity: body.homeCity,
       about: body.about ?? "",
       imageKey: body.imageKey ?? null,
       imageUrl: body.imageUrl ?? null,
+
       ownerUserId: authed.userId,
       allowMemberPosts,
       visibility: body.visibility ?? "public",
+
       memberCount: 1,
+
       meetupLocation: body.meetupLocation,
       schedule: body.schedule,
       experienceLevel: body.experienceLevel ?? [],
       noDrop: body.noDrop ?? false,
       postRunSocial: body.postRunSocial ?? null,
       allowed: body.allowed ?? null,
+
       createdAt,
       updatedAt: createdAt,
+
+      // Search indexes
       GSI1PK: `CITY#${body.homeCity}`,
-      GSI1SK: `NAME#${body.name.toLowerCase()}#CLUB#${clubId}`,
+      GSI1SK: `NAME#${String(body.name).toLowerCase()}#CLUB#${clubId}`,
+
       lat: typeof lat === "number" ? lat : null,
       lng: typeof lng === "number" ? lng : null,
       geoHash,
       geoHashPrefix
     };
 
+    // Only set geo index if we have it (avoid NULL type mismatch)
     if (typeof GSI_GEO_PK === "string" && typeof GSI_GEO_SK === "string") {
       clubItem.GSI_GEO_PK = GSI_GEO_PK;
       clubItem.GSI_GEO_SK = GSI_GEO_SK;
     }
 
-    // --- membership item (owner) WITH denormalized fields + GSIs
+    // Membership item (owner)
     const clubName = clubItem.name ?? null;
     const clubImageKey = clubItem.imageKey ?? null;
 
     const gsi1pk = clubMembersGsiPK(authed.userId);
-    const gsi1sk = clubMembersGsiSK(clubId);        
+    const gsi1sk = clubMembersGsiSK(clubId);
 
     const gsi2pk = clubPK(clubId);
     const gsi2sk = `NAME#${displayNameLower || "unknown"}#USER#${authed.userId}`;
@@ -141,9 +174,11 @@ export const handler = async (event: any) => {
       SK: clubMembersSK(authed.userId),
       clubId,
       userId: authed.userId,
+
       role: "owner",
       status: "active",
       joinedAt: createdAt,
+
       displayName,
       displayNameLower,
       homeCity,
@@ -151,6 +186,7 @@ export const handler = async (event: any) => {
       avatarKey,
       bibId,
       bibNormalized,
+
       clubName,
       clubImageKey,
 
@@ -168,15 +204,31 @@ export const handler = async (event: any) => {
       GSI4SK: gsi4sk
     };
 
+    // Atomic: create club + membership + increment ownedClubCount
     await ddb.send(
       new TransactWriteCommand({
         TransactItems: [
-          { Put: { TableName: process.env.CLUBS_TABLE!, Item: clubItem } },
+          {
+            Put: {
+              TableName: process.env.CLUBS_TABLE!,
+              Item: clubItem,
+              ConditionExpression: "attribute_not_exists(PK)"
+            }
+          },
           {
             Put: {
               TableName: process.env.CLUB_MEMBERS_TABLE!,
               Item: memberItem,
               ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+            }
+          },
+          {
+            Update: {
+              TableName: process.env.USERS_TABLE!,
+              Key: { PK: userPK(authed.userId) },
+              UpdateExpression: "SET #occ = if_not_exists(#occ, :zero) + :inc",
+              ExpressionAttributeNames: { "#occ": "ownedClubCount" },
+              ExpressionAttributeValues: { ":zero": 0, ":inc": 1 }
             }
           }
         ]

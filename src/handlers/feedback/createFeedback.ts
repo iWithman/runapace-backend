@@ -1,16 +1,12 @@
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
-
 import { ddb } from "../../db/dynamo";
 import { badRequest, json, unauthorized } from "../../middleware/http";
 import { getUserId } from "../../lib/auth";
+import { nowISO } from "../../utils/now";
 
 const TABLE = process.env.FEEDBACK_TABLE!;
 const allowedCategories = new Set(["bug", "feature", "general"]);
-
-function nowIso() {
-  return new Date().toISOString();
-}
 
 function parseBody(event: any) {
   if (!event?.body) return {};
@@ -67,7 +63,7 @@ export async function handler(event: any) {
   }
 
   const feedbackId = nanoid();
-  const createdAt = nowIso();
+  const createdAt = nowISO();
   const status = "new";
 
   const item = {

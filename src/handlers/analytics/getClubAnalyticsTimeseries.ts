@@ -5,7 +5,7 @@ import { errorJson, json } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { requireClubAdminOrOwner } from "../../services/requireClubAdmin";
 import { clubAnalyticsPK, clubAnalyticsSK } from "../../db/keys";
-import { requireEntitlement } from "../../billing/guards";
+import { requireProForClubFeature } from "../../billing/requireProForClubFeature";
 
 function dayFromIso(iso: string) {
   return iso.slice(0, 10);
@@ -35,9 +35,8 @@ export const handler = async (event: any) => {
     const guard = await requireClubAdminOrOwner(clubId, authed.userId, event);
     if (guard) return guard;
 
-    const gate = await requireEntitlement(clubId, "advancedAnalytics", event);
-    if (gate) return gate;
-
+    const planGate = await requireProForClubFeature(clubId, "analytics", event);
+    if (planGate) return planGate;
 
     const qs = event?.queryStringParameters ?? {};
     const from = String(qs.from ?? daysAgo(30));

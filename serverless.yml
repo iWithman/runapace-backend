@@ -54,6 +54,10 @@ provider:
     CHECKIN_TOKEN_SECRET: ${ssm:/run-n-clubs/${sls:stage}/checkinTokenSecret}
 
     CLUB_BILLING_TABLE: ${self:service}-${sls:stage}-club-billing
+    REVENUECAT_WEBHOOK_SECRET: ${ssm:/run-n-clubs/${self:provider.stage}/revenuecat_webhook_secret}
+
+
+
 
 
   iam:
@@ -456,6 +460,14 @@ functions:
           method: GET
           authorizer: cognitoJwt
 
+  revenuecatWebhook:
+    handler: src/handlers/billing/revenuecatWebhook.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /billing/revenuecat/webhook
+          authorizer: cognitoJwt
+
 
   presign:
     handler: src/handlers/media/presign.handler
@@ -580,6 +592,24 @@ functions:
           method: POST
           path: /clubs/{clubId}/subscription/dev/set-plan
           authorizer: cognitoJwt
+
+  devSetOwnerPlan:
+    handler: src/handlers/me/devSetOwnerPlan.handler
+    events:
+      - httpApi:
+          path: /me/subscription/dev/set-plan
+          method: POST
+          authorizer: cognitoJwt
+
+  getOwnerSubscription:
+    handler: src/handlers/me/getOwnerSubscription.handler
+    events:
+      - httpApi:
+          path: /me/subscription
+          method: GET
+          authorizer: cognitoJwt
+        
+
 
 
 resources:

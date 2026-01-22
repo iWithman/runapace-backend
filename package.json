@@ -16,6 +16,7 @@
     "@aws-sdk/lib-dynamodb": "^3.954.0",
     "@aws-sdk/s3-request-presigner": "^3.954.0",
     "nanoid": "^5.1.6",
+    "react-native-purchases": "^9.7.1",
     "zod": "^4.2.1"
   },
   "devDependencies": {

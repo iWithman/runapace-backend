@@ -1,20 +1,23 @@
 import { PutCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { nanoid } from "nanoid";
+
 import { ddb } from "../../db/dynamo";
+import { clubPK, postPK, postSK, postLookupGsiPK, postLookupGsiSK, userPK } from "../../db/keys";
+
 import { requireAuth } from "../../middleware/requireAuth";
+import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { forbidden, json, notFound, errorJson, planLimit } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
+
 import { createPostSchema } from "../../schemas/post.schema";
 import { getUserRole, canPost } from "../../services/authzService";
-import { nanoid } from "nanoid";
+
 import { nowISO } from "../../utils/now";
-import { clubPK, postPK, postSK, postLookupGsiPK, postLookupGsiSK, userPK } from "../../db/keys";
+import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../utils/months";
+
 import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
 import { notifyClubMembers } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
-import { PLANS } from "../../billing/plans";
-import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../utils/months";
 
 async function countPostsSince(clubId: string, sinceIso: string) {
   const pk = postPK(clubId);
@@ -59,56 +62,71 @@ export const handler = async (event: any) => {
     if ((body as any).statusCode) return body;
 
     const clubRes = await ddb.send(
-      new GetCommand({ TableName: process.env.CLUBS_TABLE!, Key: { PK: clubPK(clubId) } })
+      new GetCommand({
+        TableName: process.env.CLUBS_TABLE!,
+        Key: { PK: clubPK(clubId) }
+      })
     );
-    const club = clubRes.Item as any;
+    const club = clubRes.Item as any | undefined;
     if (!club) return notFound("Club not found", event);
 
-    const sub = await getSubscriptionOrDefault(clubId, club.ownerUserId);
-    const planCfg = PLANS[sub.plan];
-    
-    const POSTS_FREE_LIMIT = planCfg.limits.maxPostsPerMonth ?? 10;
+    const ownerId = String(club.ownerUserId ?? "");
+    if (!ownerId) return errorJson(500, "INTERNAL_ERROR", "Club missing ownerUserId", event);
+
+    const ownerRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.USERS_TABLE!,
+        Key: { PK: userPK(ownerId) },
+        ProjectionExpression: "#ownerPlan",
+        ExpressionAttributeNames: { "#ownerPlan": "ownerPlan" }
+      })
+    );
+    const ownerPlan = ((ownerRes.Item as any)?.ownerPlan ?? "free") as "free" | "pro";
 
     const role = await getUserRole(clubId, authed.userId);
     const member = role !== "none";
-    const isOwner = club.ownerUserId === authed.userId;
+    const isOwner = ownerId === authed.userId;
 
-    if (sub.plan === "free") {
+    if (ownerPlan === "free") {
       if (!isOwner) {
         return forbidden("Only the club owner can post on the Free plan", event);
       }
 
-      const now = nowISO();
-      const since = monthStartIsoUTC(now);
-      const postsThisMonth = await countPostsSince(clubId, since);
+      const POSTS_FREE_LIMIT = 10;
 
-      if (postsThisMonth >= 10) {
+      const now = nowISO();
+      const periodStart = monthStartIsoUTC(now);
+      const periodEnd = nextMonthStartIsoUTC(now);
+
+      const used = await countPostsSince(clubId, periodStart);
+      if (used >= POSTS_FREE_LIMIT) {
         return planLimit(
           "Free plan allows 10 posts per month. Upgrade to Pro for unlimited posts.",
           {
             feature: "posts",
+            plan: "free",
             limit: POSTS_FREE_LIMIT,
-            used: postsThisMonth,
+            used,
             period: "month",
-            resetsAt: nextMonthStartIsoUTC(now),
-            plan: "free"
+            resetsAt: periodEnd
           },
           event
         );
       }
     } else {
+      // Pro: no cap, but still obey role-based posting rules
       if (!canPost(role, member, !!club.allowMemberPosts)) {
         return forbidden("You do not have permission to post in this club", event);
       }
     }
 
     const userRes = await ddb.send(
-        new GetCommand({
-          TableName: process.env.USERS_TABLE!,
-          Key: { PK: userPK(authed.userId) }
-        })
-      );
-    const user = userRes.Item as any;
+      new GetCommand({
+        TableName: process.env.USERS_TABLE!,
+        Key: { PK: userPK(authed.userId) }
+      })
+    );
+    const user = userRes.Item as any | undefined;
 
     const createdAt = nowISO();
     const postId = nanoid();
@@ -122,32 +140,33 @@ export const handler = async (event: any) => {
 
       clubId,
       postId,
+
       authorUserId: authed.userId,
-      authorDisplayName: user.displayName ?? "Runner",
+      authorDisplayName: user?.displayName ?? "Runner",
       authorAvatarUrl: null,
+
       content: body.content,
       mediaUrls: body.mediaUrls ?? [],
+
       likeCount: 0,
       commentCount: 0,
+
       createdAt
     };
 
-    await ddb.send(new PutCommand({ TableName: process.env.POSTS_TABLE!, Item: item }));
+    await ddb.send(
+      new PutCommand({
+        TableName: process.env.POSTS_TABLE!,
+        Item: item,
+        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+      })
+    );
 
     try {
       const memberIds = await listClubMemberUserIds(clubId);
 
-      const meRes = await ddb.send(
-        new GetCommand({
-          TableName: process.env.USERS_TABLE!,
-          Key: { PK: userPK(authed.userId) }
-        })
-      );
-
-      const me = meRes.Item as any | undefined;
-
       const actor = {
-        displayName: me?.displayName ?? null,
+        displayName: user?.displayName ?? null,
         email: authed.email ?? null
       };
       const label = actorLabel(actor);
@@ -165,7 +184,7 @@ export const handler = async (event: any) => {
         metadata: { clubId, postId }
       });
 
-      console.log("NEW_POST notifications sent");
+      console.log("NEW_POST notifications sent to", memberIds.length);
     } catch (e) {
       console.error("NEW_POST notifications failed:", e);
     }

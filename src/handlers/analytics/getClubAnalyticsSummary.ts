@@ -10,7 +10,8 @@ import {
   clubAnalyticsSK,
   clubUserActivityGsiPK
 } from "../../db/keys";
-import { requireEntitlement } from "../../billing/guards";
+import { requireProForClubFeature } from "../../billing/requireProForClubFeature";
+import { requireProFeature } from "../../billing/ownerPlan";
 
 function dayFromIso(iso: string) {
   return iso.slice(0, 10);
@@ -45,7 +46,7 @@ async function countActiveSince(clubId: string, isoCutoff: string) {
         KeyConditionExpression: "GSI1PK = :pk AND GSI1SK >= :sk",
         ExpressionAttributeValues: {
           ":pk": pk,
-          ":sk": skMin,
+          ":sk": skMin
         },
         ExclusiveStartKey: lastKey,
         Select: "COUNT"
@@ -75,13 +76,14 @@ export const handler = async (event: any) => {
     const guard = await requireClubAdminOrOwner(clubId, authed.userId, event);
     if (guard) return guard;
 
-    const gate = await requireEntitlement(clubId, "advancedAnalytics", event);
+    const gate = await requireProFeature(clubId, "analytics", event, "Upgrade to Pro to access analytics.");
     if (gate) return gate;
-
 
     const daysParam = getQueryParam(event, "days");
     const windowDays =
-      daysParam && !Number.isNaN(Number(daysParam)) ? Math.max(1, Math.min(90, Number(daysParam))) : 30;
+      daysParam && !Number.isNaN(Number(daysParam))
+        ? Math.max(1, Math.min(90, Number(daysParam)))
+        : 30;
 
     const clubRes = await ddb.send(
       new GetCommand({
