@@ -55,6 +55,7 @@ provider:
 
     CLUB_BILLING_TABLE: ${self:service}-${sls:stage}-club-billing
     REVENUECAT_WEBHOOK_SECRET: ${ssm:/run-n-clubs/${self:provider.stage}/revenuecat_webhook_secret}
+    REVENUECAT_SECRET_API_KEY: ${ssm:/run-n-clubs/${self:provider.stage}/revenuecat_secret_api_key}
 
 
 
@@ -610,7 +611,45 @@ functions:
           authorizer: cognitoJwt
         
 
+  verifySubscription:
+    handler: src/handlers/billing/verifySubscription.handler
+    events:
+      - httpApi:
+          path: /me/subscription/verify
+          method: POST
+          authorizer: cognitoJwt
 
+  restoreSubscription:
+    handler: src/handlers/billing/restoreSubscription.handler
+    events:
+      - httpApi:
+          path: /me/subscription/restore
+          method: POST
+          authorizer: cognitoJwt
+
+  appleVerify:
+    handler: src/handlers/billing/appleGoogle/appleVerify.handler
+    events:
+      - httpApi:
+          path: /billing/apple/verify
+          method: POST
+          authorizer: cognitoJwt
+
+  googleVerify:
+    handler: src/handlers/billing/appleGoogle/googleVerify.handler
+    events:
+      - httpApi:
+          path: /billing/google/verify
+          method: POST
+          authorizer: cognitoJwt
+
+  restoreClubSubscription:
+    handler: functions/billing/restoreSubscription.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/subscription/restore
+          authorizer: cognitoJwt
 
 resources:
   Resources:
