@@ -55,17 +55,17 @@ export const handler = async (event: any) => {
     const authz = await requirePermission(clubId, authed.userId, "manage");
     if (!authz.ok) return forbidden("Requires owner/admin", event);
 
-    // Free plan: owner-only club, no invites
-    const cuurentClub = await getClubById(clubId);
-    if (!cuurentClub) return notFound("Club not found", event);
-
-    const sub = await getSubscriptionOrDefault(clubId, cuurentClub.ownerUserId);
-    if (sub.plan === "free") {
-      return forbidden("Invites require Pro", event);
-    }
-
     const body = await validateBody(event, createInviteSchema);
     if ((body as any).statusCode) return body;
+
+    const currentClub = await getClubById(clubId);
+    if (!currentClub) return notFound("Club not found", event);
+
+    const sub = await getSubscriptionOrDefault(clubId, currentClub.ownerUserId);
+
+    if (sub.plan === "free" && body.role !== "member") {
+      return forbidden("Upgrade to Pro to invite admins/editors/moderators", event);
+    }
 
     if (body.role === "admin") {
       const gate = await requireProForAdmin(clubId, event);
