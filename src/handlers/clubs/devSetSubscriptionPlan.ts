@@ -4,6 +4,11 @@ import { errorJson, forbidden, json } from "../../middleware/http";
 import { setSubscriptionState } from "../../billing/subscriptionRepo";
 import type { PlanId, SubStatus } from "../../billing/types";
 import { getClubById, requireClubOwner } from "../../middleware/requireClubOwner";
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { ddb } from "../../db/dynamo";
+import { userPK } from "../../db/keys";
+import { nowISO } from "../../utils/now";
+
 
 
 function isDevStage() {
@@ -56,6 +61,25 @@ export const handler = async (event: any) => {
       googlePurchaseToken: null,
       googleOrderId: null
     });
+
+    const ownerUserId = club.ownerUserId; 
+
+    await ddb.send(
+      new UpdateCommand({
+        TableName: process.env.USERS_TABLE!,
+        Key: { PK: userPK(ownerUserId) },
+        UpdateExpression: "SET #ownerPlan = :p, #ownerPlanUpdatedAt = :u",
+        ExpressionAttributeNames: {
+          "#ownerPlan": "ownerPlan",
+          "#ownerPlanUpdatedAt": "ownerPlanUpdatedAt"
+        },
+        ExpressionAttributeValues: {
+          ":p": body.plan, // "free" | "pro"
+          ":u": nowISO()
+        }
+      })
+    );
+
 
     return json(200, { ok: true, clubId, plan, status }, event);
   } catch (e: any) {
