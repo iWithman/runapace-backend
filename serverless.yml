@@ -133,6 +133,17 @@ functions:
           authorizer: cognitoJwt
 
 
+  transferClubOwnership:
+    handler: src/handlers/clubs/transferClubOwnership.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/ownership/transfer
+          method: POST
+          authorizer: cognitoJwt
+
+
+
+
   listMyClubs:
     handler: src/handlers/me/listMyClubs.handler
     events:
@@ -730,7 +741,8 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI2SK
                 KeyType: RANGE
-            Projection: { ProjectionType: ALL }
+            Projection: 
+              ProjectionType: ALL
 
           - IndexName: GSI3
             KeySchema:
@@ -738,7 +750,8 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI3SK
                 KeyType: RANGE
-            Projection: { ProjectionType: ALL }
+            Projection: 
+              ProjectionType: ALL
 
           - IndexName: GSI4
             KeySchema:
@@ -746,7 +759,8 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI4SK
                 KeyType: RANGE
-            Projection: { ProjectionType: ALL }
+            Projection: 
+              ProjectionType: ALL
 
     ClubsTable:
       Type: AWS::DynamoDB::Table
@@ -756,17 +770,26 @@ resources:
         AttributeDefinitions:
           - AttributeName: PK
             AttributeType: S
+
           - AttributeName: GSI1PK
             AttributeType: S
           - AttributeName: GSI1SK
             AttributeType: S
+
+          - AttributeName: GSI_OWNER_PK
+            AttributeType: S
+          - AttributeName: GSI_OWNER_SK
+            AttributeType: S
+
           - AttributeName: GSI_GEO_PK
             AttributeType: S
           - AttributeName: GSI_GEO_SK
             AttributeType: S
+
         KeySchema:
           - AttributeName: PK
             KeyType: HASH
+
         GlobalSecondaryIndexes:
           - IndexName: GSI1
             KeySchema:
@@ -774,8 +797,16 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI1SK
                 KeyType: RANGE
-            Projection:
-              ProjectionType: ALL
+            Projection: { ProjectionType: ALL }
+
+          - IndexName: GSI_OWNER
+            KeySchema:
+              - AttributeName: GSI_OWNER_PK
+                KeyType: HASH
+              - AttributeName: GSI_OWNER_SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
           - IndexName: GSI_GEO
             KeySchema:
               - AttributeName: GSI_GEO_PK
@@ -785,6 +816,7 @@ resources:
             Projection:
               ProjectionType: ALL
 
+   
     ClubMembersTable:
       Type: AWS::DynamoDB::Table
       Properties:

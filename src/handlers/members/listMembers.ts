@@ -1,14 +1,20 @@
-import { QueryCommand } from "@aws-sdk/lib-dynamodb";
+// src/handlers/members/listMembers.handler.ts
+import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json } from "../../middleware/http";
 import { decodeCursor, encodeCursor } from "../../db/pagination";
+import { requireAuth } from "../../middleware/requireAuth";
+import { errorJson, json } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { userPK } from "../../db/keys";
 
-const isDigitsLike = (s: string) => /^[0-9\s\-#]+$/.test(s);
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
-const bibOnlyDigits = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
-const bibPad = (digits: string) => digits.padStart(6, "0").slice(-6);
+const bibNorm = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
+
+const chunk = <T,>(arr: T[], size: number) => {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+};
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -17,66 +23,114 @@ export const handler = async (event: any) => {
   const active = await requireActiveUser(event, authed.userId);
   if ((active as any).statusCode) return active;
 
-  const qRaw = String(event.queryStringParameters?.q ?? "").trim();
-  const limit = Math.min(Number(event.queryStringParameters?.limit || 20), 50);
-  const cursor = decodeCursor(event.queryStringParameters?.cursor);
+  const qs = event.queryStringParameters || {};
 
-  if (!qRaw) {
-    return json(200, { items: [], nextCursor: null }, event);
+  const query = lower(qs.query ?? qs.q);
+  const cityLower = lower(qs.city);
+  const bib = bibNorm(qs.bib);
+
+  const limit = Math.min(Number(qs.limit || 20), 50);
+  const cursor = decodeCursor(qs.cursor);
+
+  if (!query && !cityLower && !bib) {
+    return errorJson(400, "BAD_REQUEST", "Provide query, city, or bib", event);
   }
 
-  const byBib = isDigitsLike(qRaw);
-  const qLower = lower(qRaw);
+  let IndexName = "";
+  let KeyConditionExpression = "";
+  let ExpressionAttributeValues: Record<string, any> = {};
 
-  // We store:
-  // GSI2PK = MEMBERS, GSI2SK = NAME#<lower>#USER#<id>
-  // GSI3PK = MEMBERS, GSI3SK = BIB#<000123>#USER#<id>
-
-  const indexName = byBib ? "GSI3" : "GSI2";
-  const pk = "MEMBERS";
-
-  let keyConditionExpression = "GSI3PK = :pk";
-  let expressionAttributeValues: any = { ":pk": pk };
-  let expressionAttributeNames: any = {};
-
-  if (byBib) {
-    const digits = bibOnlyDigits(qRaw);
-    const padded = bibPad(digits);
-    // prefix search on the BIB#
-    keyConditionExpression = "GSI3PK = :pk AND begins_with(GSI3SK, :skPrefix)";
-    expressionAttributeValues[":skPrefix"] = `BIB#${padded}`;
+  if (bib) {
+    IndexName = "GSI4";
+    KeyConditionExpression = "GSI4PK = :pk AND begins_with(GSI4SK, :sk)";
+    ExpressionAttributeValues = { ":pk": "USERS", ":sk": `BIB#${bib}` };
+  } else if (cityLower) {
+    IndexName = "GSI3";
+    KeyConditionExpression = "GSI3PK = :pk AND begins_with(GSI3SK, :sk)";
+    ExpressionAttributeValues = {
+      ":pk": `USERS#CITY#${cityLower}`,
+      ":sk": `NAME#${query || ""}`
+    };
   } else {
-    keyConditionExpression = "GSI2PK = :pk AND begins_with(GSI2SK, :skPrefix)";
-    expressionAttributeValues[":skPrefix"] = `NAME#${qLower}`;
+    IndexName = "GSI2";
+    KeyConditionExpression = "GSI2PK = :pk AND begins_with(GSI2SK, :sk)";
+    ExpressionAttributeValues = { ":pk": "USERS", ":sk": `NAME#${query}` };
   }
 
+  // 1) Query the GSI (fast, but eventually consistent)
   const res = await ddb.send(
     new QueryCommand({
       TableName: process.env.USERS_TABLE!,
-      IndexName: indexName,
-      KeyConditionExpression: keyConditionExpression,
-      ExpressionAttributeValues: expressionAttributeValues,
-      ExpressionAttributeNames: Object.keys(expressionAttributeNames).length
-        ? expressionAttributeNames
-        : undefined,
+      IndexName,
+      KeyConditionExpression,
+      ExpressionAttributeValues,
       Limit: limit,
-      ExclusiveStartKey: cursor
+      ExclusiveStartKey: cursor,
     })
   );
 
-  const items = (res.Items || []).map((u: any) => ({
-    userId: u.userId,
-    displayName: u.displayName ?? null,
-    bibId: u.bibId ?? null,
-    avatarKey: u.avatarKey ?? null,
-    homeCity: u.homeCity ?? null
-  }));
+  const hits = (res.Items || []) as any[];
+
+  // 2) Extract userIds from the hits (don’t trust status/visibility here)
+  const userIds = Array.from(
+    new Set(
+      hits
+        .map((u) => u.userId ?? String(u.PK || "").replace(/^USER#/, ""))
+        .filter(Boolean)
+        .map((x) => String(x))
+    )
+  );
+
+  // 3) Consistent read from base table to get the truth
+  const usersById: Record<string, any> = {};
+
+  for (const batch of chunk(userIds, 100)) {
+    const keys = batch.map((id) => ({ PK: userPK(id) }));
+
+    const batchRes = await ddb.send(
+      new BatchGetCommand({
+        RequestItems: {
+          [process.env.USERS_TABLE!]: {
+            Keys: keys,
+            ConsistentRead: true
+          },
+        },
+      })
+    );
+
+    const users = (batchRes.Responses?.[process.env.USERS_TABLE!] || []) as any[];
+    for (const u of users) {
+      const id = u.userId ?? String(u.PK || "").replace(/^USER#/, "");
+      usersById[String(id)] = u;
+    }
+  }
+
+  const items = userIds
+    .map((id) => {
+      const u = usersById[id];
+      if (!u) return null;
+
+      if ((u.status ?? "active") !== "active") return null;
+
+      const visibility = u.profileVisibility ?? "public";
+      if (visibility === "private") return null;
+
+      return {
+        userId: id,
+        displayName: u.displayName ?? null,
+        avatarKey: u.avatarKey ?? null,
+        homeCity: u.homeCity ?? null,
+        bibId: u.bibId ?? null,
+        pace: u.showPace ? (u.pace ?? null) : null
+      };
+    })
+    .filter(Boolean);
 
   return json(
     200,
     {
       items,
-      nextCursor: encodeCursor(res.LastEvaluatedKey),
+      nextCursor: encodeCursor(res.LastEvaluatedKey)
     },
     event
   );

@@ -2,7 +2,7 @@ import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { json, errorJson } from "../../middleware/http";
-import { clubMembersGsiPK, clubMembersGsiSK, clubPK } from "../../db/keys";
+import { clubMembersGsiPK, clubPK } from "../../db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
 import { chunk } from "../../utils/batch";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
@@ -17,7 +17,7 @@ export const handler = async (event: any) => {
     if ((authed as any).statusCode) return authed;
 
     const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    if ((active as any).statusCode) return active;
 
     const limit = parseLimit(event?.queryStringParameters?.limit, 20, 50);
     const cursor = decodeCursor(event?.queryStringParameters?.cursor);
@@ -28,22 +28,28 @@ export const handler = async (event: any) => {
         IndexName: "GSI1",
         KeyConditionExpression: "GSI1PK = :pk",
         ExpressionAttributeValues: {
-          ":pk": clubMembersGsiPK(authed.userId)
+          ":pk": clubMembersGsiPK(authed.userId),
         },
         Limit: limit,
         ExclusiveStartKey: cursor
       })
     );
 
-    const memberships = (q.Items ?? []) as any[];
+    const memberships = ((q.Items ?? []) as any[]).filter(
+      (m) => (m.status ?? "active") === "active"
+    );
 
-    const clubIds = memberships
-      .map((m) => {
-        if (m.clubId) return m.clubId;
-        const sk = m.GSI1SK || m.SK;
-        return parseClubIdFromClubSk(sk);
-      })
-      .filter(Boolean);
+    const clubIds = Array.from(
+      new Set(
+        memberships
+          .map((m) => {
+            if (m.clubId) return String(m.clubId);
+            const sk = m.GSI1SK || m.SK;
+            return String(parseClubIdFromClubSk(sk));
+          })
+          .filter(Boolean)
+      )
+    );
 
     const clubMap = new Map<string, any>();
 
@@ -59,22 +65,29 @@ export const handler = async (event: any) => {
       );
 
       const clubs = (res.Responses?.[process.env.CLUBS_TABLE!] ?? []) as any[];
-      for (const c of clubs) clubMap.set(c.clubId || c.PK?.replace("CLUB#", ""), c);
+      for (const c of clubs) {
+        const id = String(c.clubId ?? c.PK?.replace("CLUB#", ""));
+        if (id) clubMap.set(id, c);
+      }
     }
 
-    const items = memberships.map((m) => {
-      const clubId = m.clubId || parseClubIdFromClubSk(m.GSI1SK || m.SK);
-      const club = clubMap.get(clubId) || {};
-      return {
-        clubId,
-        name: club.name ?? null,
-        homeCity: club.homeCity ?? club.city ?? null,
-        imageUrl: club.imageUrl ?? null,
-        imageKey: club.imageKey ?? null,
-        memberCount: club.memberCount ?? 0,
-        myRole: m.role ?? "member"
-      };
-    });
+    const items = memberships
+      .map((m) => {
+        const clubId = String(m.clubId || parseClubIdFromClubSk(m.GSI1SK || m.SK));
+        const club = clubMap.get(clubId);
+        if (!club) return null;
+
+        return {
+          clubId,
+          name: club.name ?? null,
+          homeCity: club.homeCity ?? club.city ?? null,
+          imageUrl: club.imageUrl ?? null,
+          imageKey: club.imageKey ?? null,
+          memberCount: club.memberCount ?? 0,
+          myRole: m.role ?? "member"
+        };
+      })
+      .filter(Boolean);
 
     return json(
       200,

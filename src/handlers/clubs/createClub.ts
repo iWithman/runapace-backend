@@ -141,6 +141,9 @@ export const handler = async (event: any) => {
       GSI1PK: `CITY#${body.homeCity}`,
       GSI1SK: `NAME#${String(body.name).toLowerCase()}#CLUB#${clubId}`,
 
+      GSI_OWNER_PK: userPK(authed.userId),
+      GSI_OWNER_SK: clubPK(clubId),
+
       lat: typeof lat === "number" ? lat : null,
       lng: typeof lng === "number" ? lng : null,
       geoHash,

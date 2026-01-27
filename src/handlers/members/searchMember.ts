@@ -65,21 +65,23 @@ export const handler = async (event: any) => {
     })
   );
 
-  const items = (res.Items || [])
-    .map((u: any) => {
-      const visibility = u.profileVisibility ?? "public";
-      if (visibility === "private") return null;
+  const items = (res.Items || []).map((u: any) => {
+    // ✅ hide disabled users from global search
+    if ((u.status ?? "active") !== "active") return null;
 
-      return {
-        userId: u.userId ?? String(u.PK || "").replace(/^USER#/, ""),
-        displayName: u.displayName ?? null,
-        avatarKey: u.avatarKey ?? null,
-        homeCity: u.homeCity ?? null,
-        bibId: u.bibId ?? null,
-        pace: u.showPace ? (u.pace ?? null) : null
-      };
-    })
-    .filter(Boolean);
+    const visibility = u.profileVisibility ?? "public";
+    if (visibility === "private") return null;
+
+    return {
+      userId: u.userId ?? String(u.PK || "").replace(/^USER#/, ""),
+      displayName: u.displayName ?? null,
+      avatarKey: u.avatarKey ?? null,
+      homeCity: u.homeCity ?? null,
+      bibId: u.bibId ?? null,
+      pace: u.showPace ? (u.pace ?? null) : null
+    };
+  }).filter(Boolean);
+
 
   return json(
     200,

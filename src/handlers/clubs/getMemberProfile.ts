@@ -43,6 +43,9 @@ export const handler = async (event: any) => {
   if (!userRes.Item) return notFound("User not found", event);
 
   const u: any = userRes.Item;
+  if ((u.status ?? "active") !== "active") {
+    return notFound("User not found", event);
+  }
 
   const visibility = u.profileVisibility ?? "public";
   if (visibility === "private") return notFound("User not found", event);
