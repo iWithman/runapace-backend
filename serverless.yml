@@ -1,8 +1,14 @@
 # "org" ensures this Service is used with the correct Serverless Framework Access Key.
-org: iwithman
+org: withman
 # "app" enables Serverless Framework Dashboard features and sharing them with other Services.
-app: run-n-clubs
-service: run-n-clubs-api
+app: runapace
+service: runapace-api
+
+custom:
+  cognito:
+    poolId: ${env:COGNITO_POOL_ID}
+    clientId: ${env:COGNITO_CLIENT_ID}
+  ssmPrefix: runapace
 
 provider:
   name: aws
@@ -22,40 +28,42 @@ provider:
 
   environment:
     STAGE: ${self:provider.stage}
-    MY_FRONTEND_URL: ${env:MY_FRONTEND_URL}
-    USERS_TABLE: ${self:service}-Users-${self:provider.stage}
-    CLUBS_TABLE: ${self:service}-Clubs-${self:provider.stage}
-    CLUB_MEMBERS_TABLE: ${self:service}-ClubMembers-${self:provider.stage}
-    CLUB_INVITES_TABLE: ${self:service}-ClubInvites-${self:provider.stage}
+    MY_FRONTEND_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/frontend_url}
+    USERS_TABLE: ${self:custom.ssmPrefix}-Users-${self:provider.stage}
+    CLUBS_TABLE: ${self:custom.ssmPrefix}-Clubs-${self:provider.stage}
+    CLUB_MEMBERS_TABLE: ${self:custom.ssmPrefix}-ClubMembers-${self:provider.stage}
+    CLUB_INVITES_TABLE: ${self:custom.ssmPrefix}-ClubInvites-${self:provider.stage}
 
-    POSTS_TABLE: ${self:service}-Posts-${self:provider.stage}
-    POST_LIKES_TABLE: ${self:service}-PostLikes-${self:provider.stage}
-    COMMENTS_TABLE: ${self:service}-Comments-${self:provider.stage}
+    POSTS_TABLE: ${self:custom.ssmPrefix}-Posts-${self:provider.stage}
+    POST_LIKES_TABLE: ${self:custom.ssmPrefix}-PostLikes-${self:provider.stage}
+    COMMENTS_TABLE: ${self:custom.ssmPrefix}-Comments-${self:provider.stage}
 
-    EVENTS_TABLE: ${self:service}-Events-${self:provider.stage}
-    EVENT_RSVPS_TABLE: ${self:service}-EventRsvps-${self:provider.stage}
+    EVENTS_TABLE: ${self:custom.ssmPrefix}-Events-${self:provider.stage}
+    EVENT_RSVPS_TABLE: ${self:custom.ssmPrefix}-EventRsvps-${self:provider.stage}
 
-    SAVED_CLUBS_TABLE: ${self:service}-SavedClubs-${self:provider.stage}
+    SAVED_CLUBS_TABLE: ${self:custom.ssmPrefix}-SavedClubs-${self:provider.stage}
 
-    UPLOAD_BUCKET: ${self:service}-uploads-${self:provider.stage}
-    COUNTERS_TABLE: ${self:service}-Counters-${self:provider.stage}
+    UPLOAD_BUCKET: ${self:custom.ssmPrefix}-uploads-${self:provider.stage}
+    COUNTERS_TABLE: ${self:custom.ssmPrefix}-Counters-${self:provider.stage}
 
-    NOTIFICATIONS_TABLE: ${self:service}-${sls:stage}-notifications
+    NOTIFICATIONS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-notifications
 
-    FEEDBACK_TABLE: ${self:service}-${sls:stage}-feedback
+    FEEDBACK_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-feedback
     FEEDBACK_GSI_USER: GSI1_USER
     FEEDBACK_GSI_STATUS: GSI2_STATUS
     FEEDBACK_GSI_ID: GSI3_FEEDBACKID
 
-    CLUB_ANALYTICS_DAILY_TABLE: ${self:service}-${sls:stage}-club-analytics-daily
-    CLUB_USER_ACTIVITY_TABLE: ${self:service}-${sls:stage}-club-user-activity
-    EVENT_ATTENDANCE_TABLE: ${self:service}-${sls:stage}-event-attendance
-    EVENT_CHECKINS_TABLE: ${self:service}-${sls:stage}-event-checkins
-    CHECKIN_TOKEN_SECRET: ${ssm:/run-n-clubs/${sls:stage}/checkinTokenSecret}
+    CLUB_ANALYTICS_DAILY_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-analytics-daily
+    CLUB_USER_ACTIVITY_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-user-activity
+    EVENT_ATTENDANCE_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-event-attendance
+    EVENT_CHECKINS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-event-checkins
+    CHECKIN_TOKEN_SECRET: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/checkinTokenSecret}
 
-    CLUB_BILLING_TABLE: ${self:service}-${sls:stage}-club-billing
-    REVENUECAT_WEBHOOK_SECRET: ${ssm:/run-n-clubs/${self:provider.stage}/revenuecat_webhook_secret}
-    REVENUECAT_SECRET_API_KEY: ${ssm:/run-n-clubs/${self:provider.stage}/revenuecat_secret_api_key}
+    CLUB_BILLING_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-billing
+    REVENUECAT_WEBHOOK_SECRET: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_webhook_secret}
+    REVENUECAT_SECRET_API_KEY: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_secret_api_key}
+
+    API_BASE_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/api_base_url}
 
 
 
@@ -92,11 +100,6 @@ provider:
 
 plugins:
   - serverless-offline
-
-custom:
-  cognito:
-    poolId: ${env:COGNITO_POOL_ID}
-    clientId: ${env:COGNITO_CLIENT_ID}
 
 # Serverless v4 build (no serverless-esbuild plugin)
 build:
@@ -1281,4 +1284,105 @@ resources:
                 KeyType: RANGE
             Projection: { ProjectionType: ALL }
 
+  Outputs:
+    UploadBucketName:
+      Value: ${self:provider.environment.UPLOAD_BUCKET}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-UploadBucket
 
+    UsersTableName:
+      Value: ${self:provider.environment.USERS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-UsersTable
+
+    ClubsTableName:
+      Value: ${self:provider.environment.CLUBS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ClubsTable
+
+    ClubMembersTableName:
+      Value: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ClubMembersTable
+
+    ClubInvitesTableName:
+      Value: ${self:provider.environment.CLUB_INVITES_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ClubInvitesTable
+
+    PostsTableName:
+      Value: ${self:provider.environment.POSTS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-PostsTable
+
+    PostLikesTableName:
+      Value: ${self:provider.environment.POST_LIKES_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-PostLikesTable
+
+    CommentsTableName:
+      Value: ${self:provider.environment.COMMENTS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-CommentsTable
+
+    EventsTableName:
+      Value: ${self:provider.environment.EVENTS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-EventsTable
+
+    EventRsvpsTableName:
+      Value: ${self:provider.environment.EVENT_RSVPS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-EventRsvpsTable
+
+    SavedClubsTableName:
+      Value: ${self:provider.environment.SAVED_CLUBS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-SavedClubsTable
+
+    CountersTableName:
+      Value: ${self:provider.environment.COUNTERS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-CountersTable
+
+    FeedbackTableName:
+      Value: ${self:provider.environment.FEEDBACK_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-FeedbackTable
+
+    NotificationsTableName:
+      Value: ${self:provider.environment.NOTIFICATIONS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-NotificationsTable
+
+    ClubAnalyticsDailyTableName:
+      Value: ${self:provider.environment.CLUB_ANALYTICS_DAILY_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ClubAnalyticsDailyTable
+
+    ClubUserActivityTableName:
+      Value: ${self:provider.environment.CLUB_USER_ACTIVITY_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ClubUserActivityTable
+
+    EventAttendanceTableName:
+      Value: ${self:provider.environment.EVENT_ATTENDANCE_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-EventAttendanceTable
+
+    EventCheckinsTableName:
+      Value: ${self:provider.environment.EVENT_CHECKINS_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-EventCheckinsTable
+
+    ApiBaseUrl:
+      Value:
+        Fn::Join:
+          - ""
+          - - "https://"
+            - Ref: HttpApi
+            - ".execute-api."
+            - Ref: AWS::Region
+            - ".amazonaws.com"
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ApiBaseUrl
