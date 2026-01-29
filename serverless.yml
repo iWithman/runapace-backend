@@ -8,6 +8,7 @@ custom:
   cognito:
     poolId: ${env:COGNITO_POOL_ID}
     clientId: ${env:COGNITO_CLIENT_ID}
+    dashboardClientId: ${env:DASHBOARD_COGNITO_CLIENT_ID}
   ssmPrefix: runapace
 
 provider:
@@ -17,7 +18,25 @@ provider:
   stage: ${opt:stage, 'dev'}
 
   httpApi:
-    cors: true
+    cors:
+      allowedOrigins:
+        - https://dashboard.runapace.app
+        - ${self:provider.environment.MY_FRONTEND_URL}
+        - http://localhost:3000
+        - https://localhost:3002
+        - http://localhost:19006
+        - http://localhost:8081
+      allowedHeaders:
+        - Content-Type
+        - Authorization
+        - X-Requested-With
+      allowedMethods:
+        - GET
+        - POST
+        - PATCH
+        - DELETE
+        - OPTIONS
+      allowCredentials: false
     authorizers:
       cognitoJwt:
         type: jwt
@@ -25,10 +44,11 @@ provider:
         issuerUrl: https://cognito-idp.${self:provider.region}.amazonaws.com/${self:custom.cognito.poolId}
         audience:
           - ${self:custom.cognito.clientId}
+          - ${self:custom.cognito.dashboardClientId}
 
   environment:
     STAGE: ${self:provider.stage}
-    MY_FRONTEND_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/frontend_url}
+    MY_FRONTEND_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/frontend_url, "http://localhost:3002"}
     USERS_TABLE: ${self:custom.ssmPrefix}-Users-${self:provider.stage}
     CLUBS_TABLE: ${self:custom.ssmPrefix}-Clubs-${self:provider.stage}
     CLUB_MEMBERS_TABLE: ${self:custom.ssmPrefix}-ClubMembers-${self:provider.stage}
@@ -682,7 +702,6 @@ resources:
                 - "http://localhost:3000"
                 - "http://localhost:19006"
                 - "http://localhost:8081"
-                - "https://localhost:3002"
                 - ${self:provider.environment.MY_FRONTEND_URL}
               AllowedMethods:
                 - GET
