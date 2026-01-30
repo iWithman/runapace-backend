@@ -8,7 +8,9 @@ import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { userPK } from "../../db/keys";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
+
 const bibNorm = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
+const bibPad6 = (digits: string) => digits.padStart(6, "0");
 
 const chunk = <T,>(arr: T[], size: number) => {
   const out: T[][] = [];
@@ -27,12 +29,12 @@ export const handler = async (event: any) => {
 
   const query = lower(qs.query ?? qs.q);
   const cityLower = lower(qs.city);
-  const bib = bibNorm(qs.bib);
+  const bibRaw = bibNorm(qs.bib);
 
   const limit = Math.min(Number(qs.limit || 20), 50);
   const cursor = decodeCursor(qs.cursor);
 
-  if (!query && !cityLower && !bib) {
+  if (!query && !cityLower && !bibRaw) {
     return errorJson(400, "BAD_REQUEST", "Provide query, city, or bib", event);
   }
 
@@ -40,24 +42,24 @@ export const handler = async (event: any) => {
   let KeyConditionExpression = "";
   let ExpressionAttributeValues: Record<string, any> = {};
 
-  if (bib) {
+  if (bibRaw) {
+    const bib = bibPad6(bibRaw);
     IndexName = "GSI4";
     KeyConditionExpression = "GSI4PK = :pk AND begins_with(GSI4SK, :sk)";
-    ExpressionAttributeValues = { ":pk": "USERS", ":sk": `BIB#${bib}` };
+    ExpressionAttributeValues = { ":pk": "MEMBERS", ":sk": `BIB#${bib}` };
   } else if (cityLower) {
     IndexName = "GSI3";
     KeyConditionExpression = "GSI3PK = :pk AND begins_with(GSI3SK, :sk)";
     ExpressionAttributeValues = {
-      ":pk": `USERS#CITY#${cityLower}`,
+      ":pk": `MEMBERS#CITY#${cityLower}`,
       ":sk": `NAME#${query || ""}`
     };
   } else {
     IndexName = "GSI2";
     KeyConditionExpression = "GSI2PK = :pk AND begins_with(GSI2SK, :sk)";
-    ExpressionAttributeValues = { ":pk": "USERS", ":sk": `NAME#${query}` };
+    ExpressionAttributeValues = { ":pk": "MEMBERS", ":sk": `NAME#${query}` };
   }
 
-  // 1) Query the GSI (fast, but eventually consistent)
   const res = await ddb.send(
     new QueryCommand({
       TableName: process.env.USERS_TABLE!,
@@ -65,13 +67,12 @@ export const handler = async (event: any) => {
       KeyConditionExpression,
       ExpressionAttributeValues,
       Limit: limit,
-      ExclusiveStartKey: cursor,
+      ExclusiveStartKey: cursor
     })
   );
 
   const hits = (res.Items || []) as any[];
 
-  // 2) Extract userIds from the hits (don’t trust status/visibility here)
   const userIds = Array.from(
     new Set(
       hits
@@ -81,7 +82,6 @@ export const handler = async (event: any) => {
     )
   );
 
-  // 3) Consistent read from base table to get the truth
   const usersById: Record<string, any> = {};
 
   for (const batch of chunk(userIds, 100)) {
@@ -93,8 +93,8 @@ export const handler = async (event: any) => {
           [process.env.USERS_TABLE!]: {
             Keys: keys,
             ConsistentRead: true
-          },
-        },
+          }
+        }
       })
     );
 
