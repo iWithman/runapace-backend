@@ -1,16 +1,10 @@
-import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
+import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { json, errorJson } from "../../middleware/http";
-import { savedPK, clubPK } from "../../db/keys";
+import { savedPK } from "../../db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
-import { chunk } from "../../utils/batch";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
-
-function parseClubIdFromSavedSk(sk: string) {
-  // "CLUB#<clubId>"
-  return sk?.startsWith("CLUB#") ? sk.slice("CLUB#".length) : sk;
-}
 
 export const handler = async (event: any) => {
   try {
@@ -18,7 +12,7 @@ export const handler = async (event: any) => {
     if ((authed as any).statusCode) return authed;
 
     const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    if ((active as any).statusCode) return active;
 
     const limit = parseLimit(event?.queryStringParameters?.limit, 20, 50);
     const cursor = decodeCursor(event?.queryStringParameters?.cursor);
@@ -26,56 +20,31 @@ export const handler = async (event: any) => {
     const q = await ddb.send(
       new QueryCommand({
         TableName: process.env.SAVED_CLUBS_TABLE!,
-        KeyConditionExpression: "PK = :pk",
+        KeyConditionExpression: "PK = :pk AND begins_with(SK, :prefix)",
         ExpressionAttributeValues: {
           ":pk": savedPK(authed.userId),
+          ":prefix": "SAVED#"
         },
         Limit: limit,
         ExclusiveStartKey: cursor,
+        ScanIndexForward: false
       })
     );
 
-    const saved = (q.Items ?? []) as any[];
-
-    const clubIds = saved
-      .map((s) => parseClubIdFromSavedSk(s.SK))
-      .filter(Boolean);
-
-    const clubMap = new Map<string, any>();
-
-    for (const group of chunk(clubIds, 100)) {
-      const res = await ddb.send(
-        new BatchGetCommand({
-          RequestItems: {
-            [process.env.CLUBS_TABLE!]: {
-              Keys: group.map((clubId) => ({ PK: clubPK(clubId) })),
-            },
-          },
-        })
-      );
-      const clubs = (res.Responses?.[process.env.CLUBS_TABLE!] ?? []) as any[];
-      for (const c of clubs) clubMap.set(c.clubId || c.PK?.replace("CLUB#", ""), c);
-    }
-
-    const items = clubIds.map((clubId) => {
-      const club = clubMap.get(clubId) || {};
-      return {
-        clubId,
-        name: club.name ?? null,
-        city: club.city ?? null,
-        imageUrl: club.imageUrl ?? null,
-        imageKey: club.imageKey ?? null,
-        memberCount: club.memberCount ?? 0,
-        savedAt: saved.find((s) => parseClubIdFromSavedSk(s.SK) === clubId)?.savedAt ?? null,
-      };
-    });
+    const items = (q.Items ?? []).map((s: any) => ({
+      clubId: s.clubId,
+      name: s.clubName ?? null,
+      homeCity: s.homeCity ?? null,
+      imageUrl: s.imageUrl ?? null,
+      imageKey: s.imageKey ?? null,
+      tagline: s.tagline ?? null,
+      memberCount: s.memberCount ?? 0,
+      savedAt: s.savedAt ?? null
+    }));
 
     return json(
       200,
-      {
-        items,
-        nextCursor: encodeCursor(q.LastEvaluatedKey),
-      },
+      { items, nextCursor: encodeCursor(q.LastEvaluatedKey) },
       event
     );
   } catch (err) {

@@ -1,25 +1,56 @@
-import { DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
-import { savedPK, savedSK } from "../../db/keys";
+import { savedPK, savedPointerSK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
-import { json } from "../../middleware/http";
+import { json, errorJson } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
-  const authed = requireAuth(event);
-  if ((authed as any).statusCode) return authed;
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
 
-  const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    const active = await requireActiveUser(event, authed.userId);
+    if ((active as any).statusCode) return active;
 
-  const clubId = event.pathParameters?.clubId as string;
+    const clubId = event.pathParameters?.clubId as string;
 
-  await ddb.send(
-    new DeleteCommand({
-      TableName: process.env.SAVED_CLUBS_TABLE!,
-      Key: { PK: savedPK(authed.userId), SK: savedSK(clubId) }
-    })
-  );
+    const pk = savedPK(authed.userId);
+    const pointerSk = savedPointerSK(clubId);
 
-  return json(200, { ok: true }, event);
+    const pointerRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.SAVED_CLUBS_TABLE!,
+        Key: { PK: pk, SK: pointerSk }
+      })
+    );
+
+    const pointer = pointerRes.Item as any;
+
+    if (!pointer?.listSK) return json(200, { ok: true, notSaved: true }, event);
+
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Delete: {
+              TableName: process.env.SAVED_CLUBS_TABLE!,
+              Key: { PK: pk, SK: pointerSk }
+            }
+          },
+          {
+            Delete: {
+              TableName: process.env.SAVED_CLUBS_TABLE!,
+              Key: { PK: pk, SK: pointer.listSK }
+            }
+          }
+        ]
+      })
+    );
+
+    return json(200, { ok: true }, event);
+  } catch (err) {
+    console.error("unsaveClub error:", err);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to unsave club", event);
+  }
 };

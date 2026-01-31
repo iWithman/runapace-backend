@@ -1,41 +1,84 @@
-import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
-import { clubPK, savedPK, savedSK } from "../../db/keys";
+import { clubPK, savedPK, savedPointerSK, savedListSK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
-import { json, notFound } from "../../middleware/http";
+import { json, notFound, errorJson } from "../../middleware/http";
 import { nowISO } from "../../utils/now";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
-  const authed = requireAuth(event);
-  if ((authed as any).statusCode) return authed;
+  try {
+    const authed = requireAuth(event);
+    if ((authed as any).statusCode) return authed;
 
-  const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    const active = await requireActiveUser(event, authed.userId);
+    if ((active as any).statusCode) return active;
 
-  const clubId = event.pathParameters?.clubId as string;
+    const clubId = event.pathParameters?.clubId as string;
 
-  const clubRes = await ddb.send(
-    new GetCommand({ TableName: process.env.CLUBS_TABLE!, Key: { PK: clubPK(clubId) } })
-  );
-  const club = clubRes.Item as any;
-  if (!club) return notFound("Club not found", event);
+    const clubRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.CLUBS_TABLE!,
+        Key: { PK: clubPK(clubId) }
+      })
+    );
 
-  await ddb.send(
-    new PutCommand({
-      TableName: process.env.SAVED_CLUBS_TABLE!,
-      Item: {
-        PK: savedPK(authed.userId),
-        SK: savedSK(clubId),
-        clubId,
-        savedAt: nowISO(),
-        clubName: club.name,
-        city: club.city,
-        imageUrl: club.imageUrl ?? null,
-        imageKey: club.imageKey ?? null
-      }
-    })
-  );
+    const club = clubRes.Item as any;
+    if (!club) return notFound("Club not found", event);
 
-  return json(200, { ok: true }, event);
+    const savedAt = nowISO();
+    const pk = savedPK(authed.userId);
+    const pointerSk = savedPointerSK(clubId);
+    const listSk = savedListSK(savedAt, clubId);
+
+    await ddb.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: process.env.SAVED_CLUBS_TABLE!,
+              Item: {
+                PK: pk,
+                SK: pointerSk,
+                clubId,
+                savedAt,
+                listSK: listSk
+              },
+              ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+            },
+          },
+
+          {
+            Put: {
+              TableName: process.env.SAVED_CLUBS_TABLE!,
+              Item: {
+                PK: pk,
+                SK: listSk,
+                clubId,
+                savedAt,
+
+                clubName: club.name ?? null,
+                homeCity: club.homeCity ?? null,
+                state: club.state ?? null,
+
+                imageUrl: club.imageUrl ?? null,
+                imageKey: club.imageKey ?? null,
+
+                tagline: club.tagline ?? null,
+                memberCount: club.memberCount ?? 0
+              }
+            }
+          }
+        ]
+      })
+    );
+
+    return json(200, { ok: true, clubId, savedAt }, event);
+  } catch (err: any) {
+    if (err?.name === "TransactionCanceledException") {
+      return json(200, { ok: true, alreadySaved: true }, event);
+    }
+    console.error("saveClub error:", err);
+    return errorJson(500, "INTERNAL_ERROR", "Failed to save club", event);
+  }
 };

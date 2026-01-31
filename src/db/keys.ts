@@ -34,7 +34,10 @@ export const rsvpGsiPK = (userId: string) => `USER#${userId}`;
 export const rsvpGsiSK = (startAt: string, eventId: string) => `START#${startAt}#EVENT#${eventId}`;
 
 export const savedPK = (userId: string) => `USER#${userId}`;
-export const savedSK = (clubId: string) => `CLUB#${clubId}`;
+export const savedPointerSK = (clubId: string) => `CLUB#${clubId}`;
+export const savedListSK = (savedAtISO: string, clubId: string) =>
+  `SAVED#${savedAtISO}#CLUB#${clubId}`;
+
 
 export const clubAnalyticsPK = (clubId: string) => `CLUB#${clubId}`;
 export const clubAnalyticsSK = (day: string) => `DAY#${day}`; // day = YYYY-MM-DD
