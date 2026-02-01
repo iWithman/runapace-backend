@@ -15,7 +15,6 @@ export const PLANS: Record<
     limits: {
       maxClubs: number;
       maxActiveEvents: number;
-      maxMembers: number;
       maxAdmins: number;
       maxPostsPerMonth: number;
     };
@@ -27,7 +26,6 @@ export const PLANS: Record<
     limits: {
       maxClubs: 1,
       maxActiveEvents: 1,
-      maxMembers: 50,
       maxAdmins: 1,
       maxPostsPerMonth: 10
     },
@@ -45,8 +43,8 @@ export const PLANS: Record<
     limits: {
       maxClubs: 3,
       maxActiveEvents: Number.POSITIVE_INFINITY,
-      maxMembers: Number.POSITIVE_INFINITY,
-      maxAdmins: Number.POSITIVE_INFINITY
+      maxAdmins: Number.POSITIVE_INFINITY,
+      maxPostsPerMonth: Number.POSITIVE_INFINITY
     },
     entitlements: {
       advancedAnalytics: true,
