@@ -12,7 +12,7 @@ import {
 } from "../../db/keys";
 import { nowISO } from "../../utils/now";
 import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
-import { buildNotification, createNotification, fanoutNotifications } from "../../services/notificationService";
+import { buildNotification, createNotification, createNotificationAndMaybePush, fanoutNotifications } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 
@@ -174,7 +174,10 @@ export const handler = async (event: any) => {
         })
       );
 
-      await fanoutNotifications(items);
+      await createNotificationAndMaybePush({
+          ...items,
+          push: { ...(items.push ?? {}), shouldSend: true }
+        });
     }
   } catch (e) {
     console.error("ACCEPT_INVITE notifications failed:", e);

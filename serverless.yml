@@ -593,6 +593,21 @@ functions:
           method: GET
           authorizer: cognitoJwt
 
+  pushRegister:
+    handler: src/handlers/push/register.handler
+    events:
+      - httpApi:
+          path: /push/register
+          method: POST
+          authorizer: cognitoJwt
+
+  pushUnregister:
+    handler: src/handlers/push/unregister.handler
+    events:
+      - httpApi:
+          path: /push/unregister
+          method: POST
+          authorizer: cognitoJwt
 
   getClubAnalyticsSummary:
     handler: src/handlers/analytics/getClubAnalyticsSummary.handler

@@ -8,12 +8,12 @@ import {
   clubMembersSK,
   clubMembersGsiPK,
   clubMembersGsiSK,
-  userPK,
+  userPK
 } from "../../db/keys";
 import { nowISO } from "../../utils/now";
 
 import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
-import { buildNotification, fanoutNotifications } from "../../services/notificationService";
+import { buildNotification, fanoutNotificationsAndMaybePush } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 
@@ -52,11 +52,17 @@ async function notifyAdminsNewMember(params: {
       clubId: params.clubId,
       entity: { kind: "member", id: params.actorUserId },
       route: `/clubs/${params.clubId}/members/${params.actorUserId}`,
-      metadata: { clubId: params.clubId, userId: params.actorUserId, action: "joined" },
+      metadata: { clubId: params.clubId, userId: params.actorUserId, action: "joined" }
     })
   );
 
-  await fanoutNotifications(items);
+  await fanoutNotificationsAndMaybePush(
+    items.map((n) => ({
+      ...n,
+      push: { ...(n.push ?? {}), shouldSend: true }
+    }))
+  );
+
 }
 
 export const handler = async (event: any) => {

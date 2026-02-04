@@ -8,7 +8,7 @@ import { lookupPostById } from "../../services/postLookup";
 import { nanoid } from "nanoid";
 import { nowISO } from "../../utils/now";
 import { z } from "zod";
-import { buildNotification, createNotification } from "../../services/notificationService";
+import { buildNotification, createNotification, createNotificationAndMaybePush } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 
@@ -114,7 +114,11 @@ export const handler = async (event: any) => {
           ttl: ttlDays(45)
         });
 
-        await createNotification(notif);
+        await createNotificationAndMaybePush({
+          ...notif,
+          push: { ...(notif.push ?? {}), shouldSend: true }, // ✅ enable push
+        });
+
       }
     } catch (nerr) {
       console.error("COMMENT notification failed:", nerr);

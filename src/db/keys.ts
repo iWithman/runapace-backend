@@ -62,3 +62,15 @@ export const clubBillingSK = () => `BILLING#SUBSCRIPTION`;
 export const billingStoreGsiPK = (store: "apple" | "google", id: string) =>
   `STORE#${store}#${id}`;
 export const billingStoreGsiSK = (clubId: string) => `CLUB#${clubId}`;
+
+export const pushPk = (userId: string) => `USER#${userId}`;
+export const pushSk = (token: string) => `TOKEN#${token}`;
+
+export const notifPk = (userId: string) => `USER#${userId}`;
+export const notifSk = (createdAt: string, notificationId: string) =>
+  `NOTIF#${createdAt}#${notificationId}`;
+
+export const notifUnreadGsi1Pk = (userId: string) => `UNREAD#${userId}`;
+export const notifUnreadGsi1Sk = (createdAt: string, notificationId: string) =>
+  `UNREAD#${createdAt}#${notificationId}`;
+

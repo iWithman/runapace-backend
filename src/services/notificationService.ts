@@ -9,6 +9,8 @@ import {
 import { decodeCursor, encodeCursor, parseLimit } from "../utils/cursor";
 import { ddb } from "../db/dynamo";
 import { actorLabel } from "../lib/actorLabel";
+import { BatchGetCommand } from "@aws-sdk/lib-dynamodb";
+import { userPK } from "../db/keys";
 
 const TABLE = process.env.NOTIFICATIONS_TABLE!;
 const GSI1 = "GSI1";
@@ -35,6 +37,173 @@ export type NotificationEntity =
   | { kind: "member"; id: string }
   | { kind: "unknown"; id: string };
 
+const PUSH_TYPES = new Set([
+  "CLUB_INVITE",
+  "EVENT_CREATED",
+  "EVENT_UPDATED",
+  "EVENT_REMINDER",
+  "ANNOUNCEMENT",
+  "JOIN_ACCEPTED",
+  "COMMENT"
+] as const);
+
+function shouldPush(type: string) {
+  return PUSH_TYPES.has(type as any);
+}
+
+
+function isExpoPushToken(token: string) {
+  return typeof token === "string" && token.startsWith("ExponentPushToken[");
+}
+
+async function getExpoTokensForUsers(userIds: string[]) {
+  const ids = Array.from(new Set(userIds)).filter(Boolean);
+  const out = new Map<string, string[]>();
+  if (!ids.length) return out;
+
+  for (let i = 0; i < ids.length; i += 100) {
+    const slice = ids.slice(i, i + 100);
+
+    const res = await ddb.send(
+      new BatchGetCommand({
+        RequestItems: {
+          [process.env.USERS_TABLE!]: {
+            Keys: slice.map((id) => ({ PK: userPK(id) })),
+            ProjectionExpression: "PK, expoPushTokens"
+          }
+        }
+      })
+    );
+
+    const items = (res.Responses?.[process.env.USERS_TABLE!] ?? []) as any[];
+    for (const it of items) {
+      const uid = String(it.PK).replace("USER#", "");
+      const raw = Array.isArray(it.expoPushTokens) ? it.expoPushTokens : [];
+      const tokens = raw.map(String).filter(Boolean).filter(isExpoPushToken);
+      out.set(uid, Array.from(new Set(tokens)));
+    }
+  }
+
+  return out;
+}
+
+
+export async function fanoutNotificationsAndMaybePush(items: any[]) {
+  await fanoutNotifications(items);
+
+  const toPush = items.filter(
+    (n) => n?.push?.shouldSend === true && shouldPush(String(n.type))
+  );
+
+  if (!toPush.length) return;
+
+  try {
+    const userIds = Array.from(new Set(toPush.map((n) => String(n.userId)).filter(Boolean)));
+    const tokenMap = await getExpoTokensForUsers(userIds);
+
+    const pushMessages: { to: string; title?: string; body: string; data?: any; sound?: any }[] = [];
+
+    for (const n of toPush) {
+      const uid = String(n.userId);
+      const tokens = tokenMap.get(uid) ?? [];
+      if (!tokens.length) continue;
+
+      for (const t of tokens) {
+        pushMessages.push({
+          to: t,
+          title: n.title ?? "RunApace",
+          body: n.message ?? "You have a notification",
+          sound: "default",
+          data: {
+            type: n.type ?? null,
+            route: n.route ?? null,
+            clubId: n.clubId ?? null,
+            entity: n.entity ?? null,
+            metadata: n.metadata ?? null,
+            notificationId: n.notificationId ?? null
+          }
+        });
+      }
+    }
+
+    if (pushMessages.length) await sendExpoPush(pushMessages);
+  } catch (e) {
+    console.error("fanoutNotificationsAndMaybePush push failed:", e);
+  }
+}
+
+type ExpoPushMessage = {
+  to: string;
+  title?: string;
+  body: string;
+  data?: Record<string, any>;
+  sound?: "default";
+};
+
+const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+
+async function sendExpoPush(messages: ExpoPushMessage[]) {
+  if (!messages.length) return;
+
+  for (let i = 0; i < messages.length; i += 100) {
+    const batch = messages.slice(i, i + 100);
+
+    const res = await fetch(EXPO_PUSH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(batch)
+    });
+
+    const json = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      console.error("Expo push failed:", res.status, json);
+      continue;
+    }
+
+    const failures = (json?.data as any[])?.filter((t) => t?.status === "error") ?? [];
+    if (failures.length) console.error("Expo push ticket failures:", failures);
+  }
+}
+
+export async function createNotificationAndMaybePush(item: any) {
+  await createNotification(item);
+
+  const wantsPush = item?.push?.shouldSend === true;
+  if (!wantsPush) return;
+
+  if (!shouldPush(String(item.type))) return;
+
+  try {
+    const tokenMap = await getExpoTokensForUsers([String(item.userId)]);
+    const tokens = tokenMap.get(String(item.userId)) ?? [];
+    if (!tokens.length) return;
+
+    const messages = tokens.map((t) => ({
+      to: t,
+      title: item.title ?? "RunApace",
+      body: item.message ?? "You have a notification",
+      sound: "default" as const,
+      data: {
+        type: item.type ?? null,
+        route: item.route ?? null,
+        clubId: item.clubId ?? null,
+        entity: item.entity ?? null,
+        metadata: item.metadata ?? null,
+        notificationId: item.notificationId ?? null
+      }
+    }));
+
+    await sendExpoPush(messages);
+  } catch (e) {
+    console.error("createNotificationAndMaybePush push failed:", e);
+  }
+}
+
+
+
+
+ 
 export type CreateNotificationInput = {
   userId: string;
 
@@ -343,7 +512,9 @@ export async function notifyClubMembers({
   entity?: any;
   metadata?: Record<string, any>;
 }) {
-  const unique = Array.from(new Set(recipients)).filter((id) => id !== actorUserId);
+  const unique = Array.from(new Set(recipients)).filter(
+    (id) => id && id !== actorUserId
+  );
 
   const items = unique.map((userId) =>
     buildNotification({
@@ -356,9 +527,40 @@ export async function notifyClubMembers({
       clubId,
       entity: entity ?? { kind: "club", id: clubId },
       route,
-      metadata: metadata ?? { clubId }
+      metadata: metadata ?? { clubId },
+      push: shouldPush(type) ? { shouldSend: true } : { shouldSend: false }
     })
   );
 
-  if (items.length) await fanoutNotifications(items);
+  if (!items.length) return;
+
+  // Always store in-app
+  await fanoutNotifications(items);
+
+  // Push only allowed types
+  if (!shouldPush(type)) return;
+
+  try {
+    const tokenMap = await getExpoTokensForUsers(unique);
+
+    const pushMessages: { to: string; title?: string; body: string; data?: any; sound?: "default" }[] = [];
+
+    for (const userId of unique) {
+      const tokens = tokenMap.get(userId) ?? [];
+      for (const t of tokens) {
+        pushMessages.push({
+          to: t,
+          title,
+          body: message,
+          sound: "default",
+          data: { type, route, clubId, entity: entity ?? null, metadata: metadata ?? null }
+        });
+      }
+    }
+
+    await sendExpoPush(pushMessages);
+  } catch (e) {
+    console.error("Push send failed:", e);
+  }
 }
+

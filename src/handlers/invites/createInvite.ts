@@ -18,12 +18,13 @@ import { createInviteSchema } from "../../schemas/invite.schema";
 import { requirePermission } from "../../services/authzService";
 import { nowISO } from "../../utils/now";
 
-import { buildNotification, createNotification } from "../../services/notificationService";
+import { buildNotification } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { requireProForAdmin } from "../../billing/adminGate";
 import { getClubById } from "../../middleware/requireClubOwner";
 import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
+import { createNotificationAndMaybePush } from "../../services/notificationPushBridge";
 
 const findUserByEmailLower = async (emailLower: string) => {
   const res = await ddb.send(
@@ -200,10 +201,15 @@ export const handler = async (event: any) => {
           clubId,
           entity: { kind: "invite", id: inviteId },
           route: "/(tabs)/invites",
-          metadata: { clubId, inviteId }
+          metadata: { clubId, inviteId },
+          push: { shouldSend: true }
         });
 
-        await createNotification(notif);
+        await createNotificationAndMaybePush({
+          ...notif,
+          push: { ...(notif.push ?? {}), shouldSend: true }
+        });
+
         console.log("CLUB_INVITE notification created for", invitedUser.userId);
       } catch (err) {
         console.error("CLUB_INVITE notification failed:", err);

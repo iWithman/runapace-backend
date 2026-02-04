@@ -22,7 +22,7 @@ import { getOwnerPlanForClub } from "../../billing/ownerPlan";
 function eventGsi(clubId: string, eventId: string) {
   return {
     GSI1PK: `EVENT#${eventId}`,
-    GSI1SK: `CLUB#${clubId}`,
+    GSI1SK: `CLUB#${clubId}`
   };
 }
 
