@@ -98,7 +98,7 @@ export const handler = async (event: any) => {
           message: `${label} commented on your post`,
           clubId: post.clubId ?? null,
           entity: { kind: "post", id: postId },
-          route: `/clubs/${post.clubId}/post/${post.postId}/comments`,
+          route: `/clubs/${post.clubId}/post/${post.postId}`,
           metadata: { postId, clubId: post.clubId ?? null, commentId },
           ttl: ttlDays(45)
         });
