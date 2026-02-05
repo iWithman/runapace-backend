@@ -12,6 +12,7 @@ import { listClubMemberUserIds } from "../../services/listClubMemberUserIds"
 import { notifyClubMembers } from "../../services/notificationService"
 import { actorLabel } from "../../lib/actorLabel"
 import { requireActiveUser } from "../../middleware/requireActiveUser"
+import { getActorForUser } from "../../lib/actor"
 
 function summarizeChanges(existing: any, body: any) {
   const changes: string[] = []
@@ -178,12 +179,9 @@ export const handler = async (event: any) => {
     try {
       const memberIds = await listClubMemberUserIds(clubId)
 
-      const actor = {
-        displayName: null,
-        email: (authed as any).email ?? null
-      }
-
-      const label = actorLabel(actor)
+      const actor = await getActorForUser(ddb, authed.userId, authed.email);
+      const label = actorLabel(actor);
+      
       const eventName = (body.title ?? existing.title ?? "an event") as string
       const summary = summarizeChanges(existing, body)
 

@@ -7,13 +7,15 @@ export const lookupPostById = async (postId: string) => {
     new QueryCommand({
       TableName: process.env.POSTS_TABLE!,
       IndexName: "GSI1",
-      KeyConditionExpression: "GSI1PK = :pk",
+      KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :skPrefix)",
       ExpressionAttributeValues: {
-        ":pk": postLookupGsiPK(postId)
+        ":pk": postLookupGsiPK(postId),
+        ":skPrefix": "CLUB#"
       },
+      ScanIndexForward: false,
       Limit: 1
     })
   );
 
-  return res.Items?.[0] || null; 
+  return res.Items?.[0] ?? null;
 };

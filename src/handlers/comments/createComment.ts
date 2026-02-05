@@ -1,6 +1,6 @@
-import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
-import { userPK, commentPK, commentSK } from "../../db/keys";
+import { commentPK, commentSK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
 import { errorJson, json, notFound } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
@@ -8,9 +8,10 @@ import { lookupPostById } from "../../services/postLookup";
 import { nanoid } from "nanoid";
 import { nowISO } from "../../utils/now";
 import { z } from "zod";
-import { buildNotification, createNotification, createNotificationAndMaybePush } from "../../services/notificationService";
+import { buildNotification, createNotificationAndMaybePush } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { getActorForUser } from "../../lib/actor";
 
 const schema = z.object({
   content: z.string().min(1).max(500),
@@ -38,14 +39,10 @@ export const handler = async (event: any) => {
   const post = await lookupPostById(postId);
   if (!post) return notFound("Post not found", event);
 
-  const userRes = await ddb.send(
-    new GetCommand({
-      TableName: process.env.USERS_TABLE!,
-      Key: { PK: userPK(authed.userId) }
-    })
-  );
-  const user = userRes.Item as any;
-  if (!user) return errorJson(500, "USER_MISSING", "User profile missing", event);
+  const actor = await getActorForUser(ddb, authed.userId, authed.email);
+  const label = actorLabel(actor);
+
+  if (!actor) return errorJson(500, "USER_MISSING", "User profile missing", event);
 
   const createdAt = nowISO();
   const commentId = nanoid();
@@ -58,8 +55,8 @@ export const handler = async (event: any) => {
     clubId: post.clubId,
 
     authorUserId: authed.userId,
-    authorDisplayName: user.displayName ?? "Runner",
-    authorAvatarKey: user.avatarKey ?? null,
+    authorDisplayName: actor.displayName ?? "Runner",
+    authorAvatarKey: actor.avatarKey ?? null,
 
     content: body.content,
     createdAt
@@ -92,13 +89,6 @@ export const handler = async (event: any) => {
       const postAuthorId = (post as any).authorUserId ?? (post as any).createdByUserId ?? null;
 
       if (postAuthorId && postAuthorId !== authed.userId) {
-        const actor = {
-          displayName: user.displayName ?? null,
-          email: (authed as any).email ?? null
-        };
-
-        const label = actorLabel(actor);
-
         const notif = buildNotification({
           userId: postAuthorId,
           actorUserId: authed.userId,
@@ -108,18 +98,17 @@ export const handler = async (event: any) => {
           message: `${label} commented on your post`,
           clubId: post.clubId ?? null,
           entity: { kind: "post", id: postId },
-          route: `/clubs/${post.clubId}`,
+          route: `/clubs/${post.clubId}/post/${post.postId}/comments`,
           metadata: { postId, clubId: post.clubId ?? null, commentId },
-
           ttl: ttlDays(45)
         });
 
         await createNotificationAndMaybePush({
           ...notif,
-          push: { ...(notif.push ?? {}), shouldSend: true }, // ✅ enable push
+          push: { ...(notif.push ?? {}), shouldSend: true }
         });
-
       }
+
     } catch (nerr) {
       console.error("COMMENT notification failed:", nerr);
     }
