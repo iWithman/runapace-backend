@@ -6,21 +6,24 @@ service: runapace-api
 
 custom:
   cognito:
-    poolId: ${env:COGNITO_POOL_ID}
-    clientId: ${env:COGNITO_CLIENT_ID}
-    dashboardClientId: ${env:DASHBOARD_COGNITO_CLIENT_ID}
+    poolId: ${env:COGNITO_POOL_ID, cf:${self:service}-${sls:stage}.CognitoUserPoolId, "us-east-1_dummy"}
+    clientId: ${env:COGNITO_CLIENT_ID, cf:${self:service}-${sls:stage}.CognitoUserPoolClientId, "dummy-client"}
+    dashboardClientId: ${env:DASHBOARD_COGNITO_CLIENT_ID, cf:${self:service}-${sls:stage}.CognitoDashboardUserPoolClientId, "dummy-dashboard-client"}
   ssmPrefix: runapace
+
 
 provider:
   name: aws
   runtime: nodejs20.x
   region: us-east-1
+  profile: runapace
   stage: ${opt:stage, 'dev'}
 
   httpApi:
     cors:
       allowedOrigins:
         - https://dashboard.runapace.app
+        - https://test.d2cfq4ppakl1v9.amplifyapp.com
         - ${self:provider.environment.MY_FRONTEND_URL}
         - http://localhost:3000
         - https://localhost:3002
@@ -83,11 +86,7 @@ provider:
     REVENUECAT_WEBHOOK_SECRET: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_webhook_secret}
     REVENUECAT_SECRET_API_KEY: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_secret_api_key}
 
-    API_BASE_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/api_base_url}
-
-
-
-
+    API_BASE_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/api_base_url, ""}
 
   iam:
     role:
@@ -155,7 +154,6 @@ functions:
           method: DELETE
           authorizer: cognitoJwt
 
-
   transferClubOwnership:
     handler: src/handlers/clubs/transferClubOwnership.handler
     events:
@@ -163,9 +161,6 @@ functions:
           path: /clubs/{clubId}/ownership/transfer
           method: POST
           authorizer: cognitoJwt
-
-
-
 
   listMyClubs:
     handler: src/handlers/me/listMyClubs.handler
@@ -503,7 +498,6 @@ functions:
           path: /billing/revenuecat/webhook
           authorizer: cognitoJwt
 
-
   presign:
     handler: src/handlers/media/presign.handler
     events:
@@ -559,7 +553,6 @@ functions:
           path: /admin/users/{userId}/disable
           method: POST
           authorizer: cognitoJwt
-
 
   notificationsList:
     handler: src/handlers/notifications/listNotifications.handler
@@ -625,7 +618,6 @@ functions:
           method: GET
           authorizer: cognitoJwt
 
-
   getClubSubscription:
     handler: src/handlers/clubs/getSubscription.handler
     events:
@@ -633,7 +625,6 @@ functions:
           path: /clubs/{clubId}/subscription
           method: GET
           authorizer: cognitoJwt
-
 
   devSetClubSubscriptionPlan:
     handler: src/handlers/clubs/devSetSubscriptionPlan.handler
@@ -658,7 +649,6 @@ functions:
           path: /me/subscription
           method: GET
           authorizer: cognitoJwt
-        
 
   verifySubscription:
     handler: src/handlers/billing/verifySubscription.handler
@@ -702,6 +692,73 @@ functions:
 
 resources:
   Resources:
+    CognitoUserPool:
+      Type: AWS::Cognito::UserPool
+      Properties:
+        UserPoolName: ${self:custom.ssmPrefix}-${self:provider.stage}-userpool
+        UsernameAttributes:
+          - email
+          - phone_number
+        AutoVerifiedAttributes:
+          - email
+        Policies:
+          PasswordPolicy:
+            MinimumLength: 8
+            RequireLowercase: true
+            RequireUppercase: true
+            RequireNumbers: true
+            RequireSymbols: false
+        MfaConfiguration: "OFF"
+        Schema:
+          - Name: email
+            AttributeDataType: String
+            Mutable: true
+            Required: false
+          - Name: phone_number
+            AttributeDataType: String
+            Mutable: true
+            Required: false
+          - Name: role
+            AttributeDataType: String
+            Mutable: true
+            Required: false
+
+    CognitoUserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: ${self:custom.ssmPrefix}-${self:provider.stage}-appclient
+        UserPoolId: !Ref CognitoUserPool
+        GenerateSecret: false
+        ExplicitAuthFlows:
+          - ALLOW_USER_SRP_AUTH
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+        PreventUserExistenceErrors: ENABLED
+
+    CognitoDashboardUserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: ${self:custom.ssmPrefix}-${self:provider.stage}-dashboard-appclient
+        UserPoolId: !Ref CognitoUserPool
+        GenerateSecret: false
+        ExplicitAuthFlows:
+          - ALLOW_USER_SRP_AUTH
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+        PreventUserExistenceErrors: ENABLED
+
+
+    CognitoAdminsGroup:
+      Type: AWS::Cognito::UserPoolGroup
+      Properties:
+        GroupName: admins
+        Description: Platform administrators
+        UserPoolId: !Ref CognitoUserPool
+        Precedence: 1
+
+    #
+    # existing resources below (unchanged)
+    #
     UploadBucket:
       Type: AWS::S3::Bucket
       Properties:
@@ -727,7 +784,7 @@ resources:
               ExposedHeaders:
                 - ETag
               MaxAge: 3000
-    
+
     UsersTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -778,7 +835,7 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI2SK
                 KeyType: RANGE
-            Projection: 
+            Projection:
               ProjectionType: ALL
 
           - IndexName: GSI3
@@ -787,7 +844,7 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI3SK
                 KeyType: RANGE
-            Projection: 
+            Projection:
               ProjectionType: ALL
 
           - IndexName: GSI4
@@ -796,7 +853,7 @@ resources:
                 KeyType: HASH
               - AttributeName: GSI4SK
                 KeyType: RANGE
-            Projection: 
+            Projection:
               ProjectionType: ALL
 
     ClubsTable:
@@ -853,7 +910,6 @@ resources:
             Projection:
               ProjectionType: ALL
 
-   
     ClubMembersTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -924,7 +980,6 @@ resources:
                 KeyType: RANGE
             Projection: { ProjectionType: ALL }
 
-  
     ClubInvitesTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -1289,7 +1344,6 @@ resources:
             Projection:
               ProjectionType: ALL
 
-
     ClubBillingTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -1319,6 +1373,21 @@ resources:
             Projection: { ProjectionType: ALL }
 
   Outputs:
+    CognitoUserPoolId:
+      Value: !Ref CognitoUserPool
+      Export:
+        Name: ${self:service}-${self:provider.stage}-CognitoUserPoolId
+
+    CognitoUserPoolClientId:
+      Value: !Ref CognitoUserPoolClient
+      Export:
+        Name: ${self:service}-${self:provider.stage}-CognitoUserPoolClientId
+
+    CognitoDashboardUserPoolClientId:
+      Value: !Ref CognitoDashboardUserPoolClient
+      Export:
+        Name: ${self:service}-${self:provider.stage}-CognitoDashboardUserPoolClientId
+
     UploadBucketName:
       Value: ${self:provider.environment.UPLOAD_BUCKET}
       Export:
