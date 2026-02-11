@@ -87,6 +87,7 @@ provider:
     REVENUECAT_SECRET_API_KEY: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_secret_api_key}
 
     API_BASE_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/api_base_url, ""}
+    COGNITO_USER_POOL_ID: ${self:custom.cognito.poolId}
 
   iam:
     role:
@@ -116,6 +117,13 @@ provider:
             - s3:ListBucket
           Resource:
             - arn:aws:s3:::${self:provider.environment.UPLOAD_BUCKET}
+        - Effect: Allow
+          Action:
+            - cognito-idp:AdminDisableUser
+            - cognito-idp:AdminEnableUser
+            - cognito-idp:AdminDeleteUser
+          Resource: 
+            - arn:aws:cognito-idp:${aws:region}:${aws:accountId}:userpool/${self:custom.cognito.poolId}
 
 plugins:
   - serverless-offline
@@ -153,6 +161,13 @@ functions:
           path: /me
           method: DELETE
           authorizer: cognitoJwt
+
+  purgeDeletedUsers:
+    handler: src/handlers/cron/purgeDeletedUsers.handler
+    events:
+      - schedule:
+          rate: rate(30 day)
+          enabled: true
 
   transferClubOwnership:
     handler: src/handlers/clubs/transferClubOwnership.handler

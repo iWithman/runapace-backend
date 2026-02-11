@@ -31,24 +31,24 @@ export const handler = async (event: any) => {
 
   const pk = clubMembersPK(clubId);
 
-  // NOTE: keep existing index search later.
-  // For now: default list + optional name filter (if you denormed into membership rows)
-  // If you do NOT have denormed search in membership rows, you can ignore `query` here
-  // and keep frontend filtering for now.
+  const fetchLimit = Math.min(limit * 3, 250);
+
   const res = await ddb.send(
     new QueryCommand({
       TableName: process.env.CLUB_MEMBERS_TABLE!,
       KeyConditionExpression: "#pk = :pk",
       ExpressionAttributeNames: { "#pk": "PK" },
       ExpressionAttributeValues: { ":pk": pk },
-      Limit: limit,
+      Limit: fetchLimit,
       ExclusiveStartKey: cursor
     })
   );
 
-  const memberships = (res.Items || []) as any[];
+  const memberships = ((res.Items || []) as any[]).filter(
+    (m) => (m.status ?? "active") === "active" && !!m.userId
+  );
 
-  const userIds = Array.from(new Set(memberships.map((m) => m.userId).filter(Boolean)));
+  const userIds = Array.from(new Set(memberships.map((m) => String(m.userId))));
   const keys = userIds.map((uid) => ({ PK: userPK(uid) }));
 
   const usersById: Record<string, any> = {};
@@ -58,7 +58,12 @@ export const handler = async (event: any) => {
       new BatchGetCommand({
         RequestItems: {
           [process.env.USERS_TABLE!]: {
-            Keys: batch
+            Keys: batch,
+            ProjectionExpression:
+              "userId, bibId, displayName, avatarKey, homeCity, pace, #status",
+            ExpressionAttributeNames: {
+              "#status": "status"
+            }
           }
         }
       })
@@ -71,10 +76,9 @@ export const handler = async (event: any) => {
   const items = memberships
     .map((m) => {
       const u = usersById[m.userId];
-      if (!u) return null; 
-      if ((u.status ?? "active") !== "active") return null; 
+      if (!u) return null;
 
-      if ((m.status ?? "active") !== "active") return null;
+      if ((u.status ?? "active") !== "active") return null;
 
       return {
         clubId,
@@ -86,12 +90,11 @@ export const handler = async (event: any) => {
         displayName: m.displayName ?? u.displayName ?? null,
         avatarKey: m.avatarKey ?? u.avatarKey ?? null,
         homeCity: m.homeCity ?? u.homeCity ?? null,
-
         pace: m.pace ?? u.pace ?? null,
         showPace: m.showPace ?? false
       };
     })
-    .filter(Boolean);
+    .filter(Boolean) as any[];
 
   const filtered =
     query && query.length
@@ -101,7 +104,7 @@ export const handler = async (event: any) => {
   return json(
     200,
     {
-      items: filtered,
+      items: filtered.slice(0, limit),
       nextCursor: encodeCursor(res.LastEvaluatedKey),
     },
     event

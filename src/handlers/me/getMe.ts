@@ -98,7 +98,7 @@ export const handler = async (event: any) => {
     const active = await requireActiveUser(event, authed.userId);
   if ((active as any).statusCode) return active;
 
-    const { userId, email, phoneNumber } = authed;
+    const { userId, email, phoneNumber, cognitoUsername } = authed;
     const now = nowISO();
     const emailLower = email ? email.toLowerCase() : null;
 
@@ -145,6 +145,7 @@ export const handler = async (event: any) => {
                 #ua = :t,
                 #ec = :e,
                 #pc = :p,
+                #cun = :cun,
                 #g1pk = :g1pk,
                 #g1sk = :g1sk,
 
@@ -163,6 +164,7 @@ export const handler = async (event: any) => {
               "#ua": "updatedAt",
               "#ec": "emailCached",
               "#pc": "phoneNumberCached",
+              "#cun": "cognitoUsername",
               "#g1pk": "GSI1PK",
               "#g1sk": "GSI1SK",
 
@@ -180,6 +182,7 @@ export const handler = async (event: any) => {
               ":t": now,
               ":e": emailLower,
               ":p": phoneNumber ?? null,
+              ":cun": cognitoUsername,
               ":g1pk": emailLower ? `EMAIL#${emailLower}` : null,
               ":g1sk": `USER#${userId}`,
 
@@ -214,6 +217,7 @@ export const handler = async (event: any) => {
     const newUser = {
       PK: userPK(userId),
       userId,
+      cognitoUsername,
       bibId,
 
       displayName: null,

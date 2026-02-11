@@ -1,3 +1,4 @@
+// src/handlers/members/getMemberProfile.handler.ts
 import { BatchGetCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { clubMembersGsiPK, clubPK, userPK } from "../../db/keys";
@@ -21,9 +22,7 @@ export const handler = async (event: any) => {
   if ((active as any).statusCode) return active;
 
   const targetUserId = event.pathParameters?.userId as string;
-  if (!targetUserId) {
-    return errorJson(400, "BAD_REQUEST", "Missing userId", event);
-  }
+  if (!targetUserId) return errorJson(400, "BAD_REQUEST", "Missing userId", event);
 
   const userRes = await ddb.send(
     new GetCommand({
@@ -33,40 +32,32 @@ export const handler = async (event: any) => {
   );
 
   if (!userRes.Item) return notFound("User not found", event);
+
   const u: any = userRes.Item;
-  
-  const userStatus = u?.status ?? "active";
-  if (userStatus !== "active") return null;
 
-  const status = u.status ?? "active";
-  if (status !== "active") return notFound("User not found", event);
+  // Hide pending_delete/disabled/purged users from public profiles
+  if ((u.status ?? "active") !== "active") return notFound("User not found", event);
 
-
+  // Hide private profiles
   const visibility = u.profileVisibility ?? "public";
-  if (visibility === "private") {
-    return notFound("User not found", event);
-  }
+  if (visibility === "private") return notFound("User not found", event);
 
   const membershipsRes = await ddb.send(
     new QueryCommand({
       TableName: process.env.CLUB_MEMBERS_TABLE!,
       IndexName: "GSI1",
       KeyConditionExpression: "GSI1PK = :pk",
-      ExpressionAttributeValues: {
-        ":pk": clubMembersGsiPK(targetUserId)
-      },
+      ExpressionAttributeValues: { ":pk": clubMembersGsiPK(targetUserId) },
       Limit: 200
     })
   );
 
-  const memberships = (membershipsRes.Items || []) as any[];
+  const memberships = ((membershipsRes.Items || []) as any[]).filter(
+    (m) => (m.status ?? "active") === "active"
+  );
 
   const clubIds = Array.from(
-    new Set(
-      memberships
-        .map((m) => String(m.clubId ?? ""))
-        .filter(Boolean)
-    )
+    new Set(memberships.map((m) => String(m.clubId ?? "")).filter(Boolean))
   );
 
   const clubsById: Record<string, any> = {};
@@ -77,9 +68,7 @@ export const handler = async (event: any) => {
     const batchRes = await ddb.send(
       new BatchGetCommand({
         RequestItems: {
-          [process.env.CLUBS_TABLE!]: {
-            Keys: keys
-          }
+          [process.env.CLUBS_TABLE!]: { Keys: keys }
         }
       })
     );
@@ -93,12 +82,8 @@ export const handler = async (event: any) => {
       const clubId = m.clubId ?? null;
       if (!clubId) return null;
 
-      const club = clubsById[String(clubId)] ?? null;
-
+      const club = clubsById[String(clubId)];
       if (!club) return null;
-
-      // If you want to hide private clubs from public profiles:
-      // if ((club.visibility ?? "public") === "private") return null;
 
       return {
         clubId: String(clubId),
@@ -124,8 +109,6 @@ export const handler = async (event: any) => {
         homeCity: u.homeCity ?? null,
         joinedAt: u.createdAt ?? null,
         clubs,
-
-        // privacy: never expose these globally
         email: null,
         phoneNumber: null
       }

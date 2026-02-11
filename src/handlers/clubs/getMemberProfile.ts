@@ -38,8 +38,12 @@ export const handler = async (event: any) => {
     new GetCommand({
       TableName: process.env.USERS_TABLE!,
       Key: { PK: userPK(targetUserId) },
+      ProjectionExpression:
+        "userId, bibId, displayName, avatarKey, about, pace, runTypes, availability, homeCity, createdAt, #status, profileVisibility",
+      ExpressionAttributeNames: { "#status": "status" },
     })
   );
+
   if (!userRes.Item) return notFound("User not found", event);
 
   const u: any = userRes.Item;
