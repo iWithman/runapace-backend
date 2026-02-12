@@ -70,6 +70,7 @@ provider:
     COUNTERS_TABLE: ${self:custom.ssmPrefix}-Counters-${self:provider.stage}
 
     NOTIFICATIONS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-notifications
+    PUSH_TOKENS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-push-tokens
 
     FEEDBACK_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-feedback
     FEEDBACK_GSI_USER: GSI1_USER
@@ -166,7 +167,7 @@ functions:
     handler: src/handlers/cron/purgeDeletedUsers.handler
     events:
       - schedule:
-          rate: rate(30 day)
+          rate: rate(30 days)
           enabled: true
 
   transferClubOwnership:
@@ -1269,6 +1270,18 @@ resources:
                 KeyType: RANGE
             Projection:
               ProjectionType: ALL
+
+    PushTokensTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.PUSH_TOKENS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
 
     ClubAnalyticsDailyTable:
       Type: AWS::DynamoDB::Table
