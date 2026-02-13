@@ -2,7 +2,7 @@ import { TransactWriteCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, notFound, errorJson } from "../../middleware/http";
-import { rsvpPK, rsvpSK, userPK } from "../../db/keys";
+import { rsvpPK, rsvpSK, rsvpGsiPK, rsvpGsiSK, userPK, clubAnalyticsPK, clubAnalyticsSK } from "../../db/keys";
 import { nowISO } from "../../utils/now";
 import { getUserRole } from "../../services/authzService";
 import { lookupEventById } from "../../services/eventLookup";
@@ -10,7 +10,6 @@ import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
 import { buildNotification, fanoutNotifications } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { clubAnalyticsPK, clubAnalyticsSK } from "../../db/keys";
 
 function dayFromIso(iso: string) {
   return String(iso).slice(0, 10); // "YYYY-MM-DD"
@@ -37,17 +36,31 @@ export const handler = async (event: any) => {
     if (!existing) return notFound("Event not found", event);
 
     const createdAt = nowISO();
+
+    const ev: any = existing;
+    const startAt = ev.startAt ?? null;
+    const title = ev.title ?? ev.name ?? null;
+
+    const locationLabel =
+      typeof ev.location === "string"
+        ? ev.location
+        : ev.location?.placeName || ev.location?.address1 || ev.location?.name || null;
+
     const rsvpItem = {
       PK: rsvpPK(eventId),
       SK: rsvpSK(authed.userId),
       clubId,
       eventId,
       userId: authed.userId,
-      createdAt
+      startAt,
+      title,
+      locationLabel,
+      createdAt,
+      GSI1PK: rsvpGsiPK(authed.userId),
+      GSI1SK: rsvpGsiSK(startAt || "0000", eventId)
     };
 
     try {
-      const ev: any = existing;
       await ddb.send(
         new TransactWriteCommand({
           ReturnCancellationReasons: true,
@@ -56,7 +69,7 @@ export const handler = async (event: any) => {
               Put: {
                 TableName: process.env.EVENT_RSVPS_TABLE!,
                 Item: rsvpItem,
-                ConditionExpression: "attribute_not_exists(PK)"
+                ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
               }
             },
             {
@@ -71,29 +84,29 @@ export const handler = async (event: any) => {
                 ConditionExpression: "attribute_exists(PK)"
               }
             },
-          {
-            Update: {
-              TableName: process.env.CLUB_ANALYTICS_DAILY_TABLE!,
-              Key: {
-                PK: clubAnalyticsPK(clubId),
-                SK: clubAnalyticsSK(dayFromIso(createdAt))
-              },
-              UpdateExpression:
-                "ADD eventRsvps :inc SET updatedAt = :now, clubId = :clubId, #day = :day",
-              ExpressionAttributeNames: {
-                "#day": "day"
-              },
-              ExpressionAttributeValues: {
-                ":inc": 1,
-                ":now": createdAt,
-                ":clubId": clubId,
-                ":day": dayFromIso(createdAt)
+            {
+              Update: {
+                TableName: process.env.CLUB_ANALYTICS_DAILY_TABLE!,
+                Key: {
+                  PK: clubAnalyticsPK(clubId),
+                  SK: clubAnalyticsSK(dayFromIso(createdAt))
+                },
+                UpdateExpression:
+                  "ADD eventRsvps :inc SET updatedAt = :now, clubId = :clubId, #day = :day",
+                ExpressionAttributeNames: {
+                  "#day": "day"
+                },
+                ExpressionAttributeValues: {
+                  ":inc": 1,
+                  ":now": createdAt,
+                  ":clubId": clubId,
+                  ":day": dayFromIso(createdAt)
+                }
               }
             }
-          }]
+          ]
         })
       );
-
     } catch (err: any) {
       if (err?.name === "TransactionCanceledException") {
         // already RSVPed
@@ -101,7 +114,7 @@ export const handler = async (event: any) => {
       }
       throw err;
     }
-    
+
     try {
       const adminIds = await listClubAdminUserIds(clubId);
       const recipients = Array.from(new Set(adminIds)).filter((id) => id !== authed.userId);
@@ -110,7 +123,7 @@ export const handler = async (event: any) => {
         new GetCommand({
           TableName: process.env.USERS_TABLE!,
           Key: { PK: userPK(authed.userId) },
-          ConsistentRead: true,
+          ConsistentRead: true
         })
       );
 
@@ -118,7 +131,7 @@ export const handler = async (event: any) => {
 
       const actor = {
         displayName: me?.displayName ?? null,
-        email: authed.email ?? null,
+        email: authed.email ?? null
       };
 
       const label = actorLabel(actor);
@@ -137,7 +150,7 @@ export const handler = async (event: any) => {
             clubId,
             entity: { kind: "event", id: eventId },
             route: `/clubs/${clubId}/events/${eventId}`,
-            metadata: { clubId, eventId, action: "rsvp" },
+            metadata: { clubId, eventId, action: "rsvp" }
           })
         );
 

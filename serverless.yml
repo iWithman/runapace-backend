@@ -70,7 +70,6 @@ provider:
     COUNTERS_TABLE: ${self:custom.ssmPrefix}-Counters-${self:provider.stage}
 
     NOTIFICATIONS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-notifications
-    PUSH_TOKENS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-push-tokens
 
     FEEDBACK_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-feedback
     FEEDBACK_GSI_USER: GSI1_USER
@@ -89,6 +88,10 @@ provider:
 
     API_BASE_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/api_base_url, ""}
     COGNITO_USER_POOL_ID: ${self:custom.cognito.poolId}
+
+    CLUB_FEED_TABLE: ${self:custom.ssmPrefix}-ClubFeed-${self:provider.stage}
+    CLUBS_GSI_GEO: GSI_GEO
+
 
   iam:
     role:
@@ -257,6 +260,22 @@ functions:
           path: /clubs/{clubId}/leave
           method: POST
           authorizer: cognitoJwt
+
+  homeGet:
+    handler: src/handlers/home/getHome.handler
+    events:
+      - httpApi:
+          path: /home
+          method: GET
+          authorizer: cognitoJwt
+    environment:
+      CLUBS_TABLE: ${self:provider.environment.CLUBS_TABLE}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      CLUB_INVITES_TABLE: ${self:provider.environment.CLUB_INVITES_TABLE}
+      EVENT_RSVPS_TABLE: ${self:provider.environment.EVENT_RSVPS_TABLE}
+      CLUB_FEED_TABLE: ${self:provider.environment.CLUB_FEED_TABLE}
+      CLUBS_GSI_GEO: ${self:provider.environment.CLUBS_GSI_GEO}
+        
 
   listClubMembers:
     handler: src/handlers/clubs/listClubMembers.handler
@@ -1031,6 +1050,23 @@ resources:
           AttributeName: expiresAt
           Enabled: true
 
+    ClubFeedTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_FEED_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+
     PostsTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -1271,18 +1307,6 @@ resources:
             Projection:
               ProjectionType: ALL
 
-    PushTokensTable:
-      Type: AWS::DynamoDB::Table
-      Properties:
-        TableName: ${self:provider.environment.PUSH_TOKENS_TABLE}
-        BillingMode: PAY_PER_REQUEST
-        AttributeDefinitions:
-          - AttributeName: PK
-            AttributeType: S
-        KeySchema:
-          - AttributeName: PK
-            KeyType: HASH
-
     ClubAnalyticsDailyTable:
       Type: AWS::DynamoDB::Table
       Properties:
@@ -1430,6 +1454,11 @@ resources:
       Value: ${self:provider.environment.CLUBS_TABLE}
       Export:
         Name: ${self:service}-${self:provider.stage}-ClubsTable
+
+    ClubFeedTableName:
+      Value: ${self:provider.environment.CLUB_FEED_TABLE}
+      Export:
+        Name: ${self:service}-${self:provider.stage}-ClubFeedTable
 
     ClubMembersTableName:
       Value: ${self:provider.environment.CLUB_MEMBERS_TABLE}

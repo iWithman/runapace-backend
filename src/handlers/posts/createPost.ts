@@ -18,6 +18,7 @@ import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../utils/months";
 import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
 import { notifyClubMembers } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
+import { putClubActivity } from "../../services/clubFeedService";
 
 async function countPostsSince(clubId: string, sinceIso: string) {
   const pk = postPK(clubId);
@@ -114,7 +115,6 @@ export const handler = async (event: any) => {
         );
       }
     } else {
-      // Pro: no cap, but still obey role-based posting rules
       if (!canPost(role, member, !!club.allowMemberPosts)) {
         return forbidden("You do not have permission to post in this club", event);
       }
@@ -161,6 +161,25 @@ export const handler = async (event: any) => {
         ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
       })
     );
+
+    // Feed activity (best-effort)
+    try {
+      await putClubActivity({
+        clubId,
+        clubName: club?.name ?? null,
+        type: "post",
+        createdAtISO: createdAt,
+        actorUserId: authed.userId,
+        actorDisplayName: user?.displayName ?? "Runner",
+        actorAvatarUrl: null,
+        postId,
+        contentSnippet: String(body.content || "").trim().slice(0, 160),
+        likeCount: 0,
+        commentCount: 0
+      });
+    } catch (e) {
+      console.error("club feed write failed (post):", e);
+    }
 
     try {
       const memberIds = await listClubMemberUserIds(clubId);

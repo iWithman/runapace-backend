@@ -4,13 +4,7 @@ import { requireAuth } from "../../middleware/requireAuth";
 import { errorJson, json } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { requireClubAdminOrOwner } from "../../services/requireClubAdmin";
-import {
-  clubPK,
-  clubAnalyticsPK,
-  clubAnalyticsSK,
-  clubUserActivityGsiPK
-} from "../../db/keys";
-import { requireProForClubFeature } from "../../billing/requireProForClubFeature";
+import { clubPK, clubAnalyticsPK, clubAnalyticsSK, clubUserActivityGsiPK } from "../../db/keys";
 import { requireProFeature } from "../../billing/ownerPlan";
 
 function dayFromIso(iso: string) {
@@ -29,6 +23,10 @@ function dayDaysAgo(daysAgo: number) {
 
 function getQueryParam(event: any, key: string) {
   return event?.queryStringParameters?.[key] ?? null;
+}
+
+function clamp0(n: number) {
+  return Math.max(0, Number.isFinite(n) ? n : 0);
 }
 
 async function countActiveSince(clubId: string, isoCutoff: string) {
@@ -147,6 +145,17 @@ export const handler = async (event: any) => {
       lastKey = res.LastEvaluatedKey;
     } while (lastKey);
 
+    const safeTotals = {
+      eventRsvps: clamp0(totals.eventRsvps),
+      eventUnrsvps: clamp0(totals.eventUnrsvps),
+      eventCheckins: clamp0(totals.eventCheckins),
+      postsCreated: clamp0(totals.postsCreated),
+      postLikes: clamp0(totals.postLikes),
+      postComments: clamp0(totals.postComments),
+      membersNew: clamp0(totals.membersNew),
+      membersLeft: clamp0(totals.membersLeft)
+    };
+
     return json(
       200,
       {
@@ -155,7 +164,7 @@ export const handler = async (event: any) => {
         active7d,
         active30d,
         windowDays,
-        lastNDays: totals
+        lastNDays: safeTotals
       },
       event
     );

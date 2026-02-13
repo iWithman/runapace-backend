@@ -1,4 +1,4 @@
-import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { json, errorJson, notFound, forbidden } from "../../middleware/http";
@@ -8,14 +8,19 @@ import {
   clubMembersSK,
   clubMembersGsiPK,
   clubMembersGsiSK,
-  userPK
+  userPK,
+  clubPK
 } from "../../db/keys";
 import { nowISO } from "../../utils/now";
 import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
-import { buildNotification, createNotification, createNotificationAndMaybePush, fanoutNotifications } from "../../services/notificationService";
+import {
+  buildNotification,
+  createNotification,
+  createNotificationAndMaybePush
+} from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
-
+import { putClubActivity } from "../../services/clubFeedService";
 
 const INVITES_TABLE = process.env.CLUB_INVITES_TABLE!;
 const MEMBERS_TABLE = process.env.CLUB_MEMBERS_TABLE!;
@@ -31,7 +36,7 @@ export const handler = async (event: any) => {
     if ((authed as any).statusCode) return authed;
 
     const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
+    if ((active as any).statusCode) return active;
 
     const inviteId = event?.pathParameters?.inviteId as string;
     if (!inviteId) return errorJson(400, "BAD_REQUEST", "Missing inviteId", event);
@@ -53,7 +58,6 @@ export const handler = async (event: any) => {
     );
 
     const invites = (q.Items ?? []) as any[];
-
     const invite = invites.find((i) => String(i.inviteId) === String(inviteId));
     if (!invite) return notFound("Invite not found", event);
 
@@ -129,59 +133,90 @@ export const handler = async (event: any) => {
       })
     );
 
-  try {
-    const clubName = invite.clubName ?? "the club";
-
-    const actor = {
-      displayName: user?.displayName ?? null,
-      email: (authed as any).email ?? null,
-    };
-    const label = actorLabel(actor);
-
-    const inviterUserId =
-      invite.invitedByUserId ?? invite.createdByUserId ?? null;
-
-    if (inviterUserId && inviterUserId !== authed.userId) {
-      const notif = buildNotification({
-        userId: inviterUserId,
-        actorUserId: authed.userId,
-        actor,
-        type: "JOIN_ACCEPTED",
-        title: "Invite accepted",
-        message: `${label} accepted your invite to ${clubName}`,
-        clubId,
-        entity: { kind: "member", id: authed.userId },
-        route: `/clubs/${clubId}`,
-        metadata: { clubId, userId: authed.userId, action: "invite_accepted" }
-      });
-
-      await createNotification(notif);
-    }
-
-    if (recipients.length) {
-      const items = recipients.map((userId) =>
-        buildNotification({
-          userId,
-          actorUserId: authed.userId,
-          actor,
-          type: "NEW_MEMBER",
-          title: "New member",
-          message: `${label} joined ${clubName}`,
-          clubId,
-          entity: { kind: "member", id: authed.userId },
-          route: `/clubs/${clubId}/members`,
-          metadata: { clubId, userId: authed.userId, action: "joined" }
+    // Optional: increment club memberCount (best-effort)
+    try {
+      await ddb.send(
+        new UpdateCommand({
+          TableName: process.env.CLUBS_TABLE!,
+          Key: { PK: clubPK(clubId) },
+          UpdateExpression: "SET memberCount = if_not_exists(memberCount, :z) + :inc, updatedAt = :now",
+          ExpressionAttributeValues: { ":z": 0, ":inc": 1, ":now": joinedAt },
+          ConditionExpression: "attribute_exists(PK)"
         })
       );
-
-      await createNotificationAndMaybePush({
-          ...items,
-          push: { ...(items.push ?? {}), shouldSend: true }
-        });
+    } catch (e) {
+      console.error("club memberCount increment failed:", e);
     }
-  } catch (e) {
-    console.error("ACCEPT_INVITE notifications failed:", e);
-  }
+
+    // Feed activity (best-effort)
+    try {
+      await putClubActivity({
+        clubId,
+        clubName: invite.clubName ?? null,
+        type: "NEW_MEMBER",
+        createdAtISO: joinedAt,
+        actorUserId: authed.userId,
+        actorDisplayName: user?.displayName ?? "Runner",
+        actorAvatarUrl: null
+      });
+    } catch (e) {
+      console.error("club feed write failed (NEW_MEMBER):", e);
+    }
+
+    try {
+      const clubName = invite.clubName ?? "the club";
+
+      const actor = {
+        displayName: user?.displayName ?? null,
+        email: (authed as any).email ?? null
+      };
+      const label = actorLabel(actor);
+
+      const inviterUserId = invite.invitedByUserId ?? invite.createdByUserId ?? null;
+
+      if (inviterUserId && inviterUserId !== authed.userId) {
+        const notif = buildNotification({
+          userId: inviterUserId,
+          actorUserId: authed.userId,
+          actor,
+          type: "JOIN_ACCEPTED",
+          title: "Invite accepted",
+          message: `${label} accepted your invite to ${clubName}`,
+          clubId,
+          entity: { kind: "member", id: authed.userId },
+          route: `/clubs/${clubId}`,
+          metadata: { clubId, userId: authed.userId, action: "invite_accepted" }
+        });
+
+        await createNotification(notif);
+      }
+
+      if (recipients.length) {
+        const items = recipients.map((userId) =>
+          buildNotification({
+            userId,
+            actorUserId: authed.userId,
+            actor,
+            type: "NEW_MEMBER",
+            title: "New member",
+            message: `${label} joined ${clubName}`,
+            clubId,
+            entity: { kind: "member", id: authed.userId },
+            route: `/clubs/${clubId}/members`,
+            metadata: { clubId, userId: authed.userId, action: "joined" }
+          })
+        );
+
+        // keeping your call style
+        await createNotificationAndMaybePush({
+          ...items,
+          push: { ...(items as any).push ?? {}, shouldSend: true }
+        } as any);
+      }
+    } catch (e) {
+      console.error("ACCEPT_INVITE notifications failed:", e);
+    }
+
     return json(200, { accepted: true, clubId, role }, event);
   } catch (err: any) {
     console.error("acceptInvite error:", err);

@@ -1,5 +1,5 @@
 import { UpdateCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
-import { geoPrefixesCoveringRadius, geoPrefixLengthForRadiusMiles } from "../../utils/geo";
+import { geohashEncode } from "../../utils/geo";
 import { ddb } from "../../db/dynamo";
 import { clubPK, userPK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
@@ -74,8 +74,9 @@ export const handler = async (event: any) => {
         return badRequest("lat and lng must both be numbers", event);
       }
 
-      const geoHash = geoPrefixesCoveringRadius(body.lat, body.lng, 9);
-      const prefixLen = geoPrefixLengthForRadiusMiles(30);
+      const geoHash = geohashEncode(body.lat, body.lng, 9);
+
+      const prefixLen = 4;
       const geoHashPrefix = geoHash.slice(0, prefixLen);
 
       setField("lat", body.lat);

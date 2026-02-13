@@ -146,3 +146,13 @@ export const toClubCardDTO = (item: any) => ({
   createdAt: item.createdAt,
   updatedAt: item.updatedAt
 });
+
+const pad6 = (n: number) => String(Math.max(0, n | 0)).padStart(6, "0");
+
+export function clubGeoKeys(lat: number, lng: number, memberCount: number, clubId: string) {
+  const prefix4 = geohashEncode(lat, lng, 4);
+  return {
+    GSI_GEO_PK: `GEO#${prefix4}`,
+    GSI_GEO_SK: `CLUB#${pad6(memberCount)}#${clubId}`
+  };
+}

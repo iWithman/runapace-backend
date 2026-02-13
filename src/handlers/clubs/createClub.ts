@@ -11,13 +11,14 @@ import {
   userPK
 } from "../../db/keys";
 
-import { geohashEncode, geoPrefixLengthForRadiusMiles } from "../../utils/geo";
+import { geohashEncode } from "../../utils/geo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { json, errorJson, forbidden, planLimit } from "../../middleware/http";
 import { validateBody } from "../../middleware/validate";
 import { createClubSchema } from "../../schemas/club.schema";
 import { nowISO } from "../../utils/now";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { putClubActivity } from "../../services/clubFeedService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 const bibDigits = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
@@ -78,7 +79,7 @@ export const handler = async (event: any) => {
       );
     }
 
-    const displayName = me?.displayName ?? null;
+    const displayName = me?.displayName ?? "Runner";
     const displayNameLower = lower(displayName);
 
     const homeCity = me?.homeCity ?? null;
@@ -100,8 +101,8 @@ export const handler = async (event: any) => {
 
     if (typeof lat === "number" && typeof lng === "number") {
       geoHash = geohashEncode(lat, lng, 9);
-      const prefixLen = geoPrefixLengthForRadiusMiles(30);
-      geoHashPrefix = geoHash.slice(0, prefixLen);
+      const GEO_PK_PREFIX_LEN = 4; 
+      geoHashPrefix = geoHash.slice(0, GEO_PK_PREFIX_LEN);
       GSI_GEO_PK = `GEO#${geoHashPrefix}`;
       GSI_GEO_SK = `CLUB#${clubId}`;
     }
@@ -237,6 +238,21 @@ export const handler = async (event: any) => {
         ]
       })
     );
+
+    try {
+      await putClubActivity({
+        clubId,
+        clubName: body.name,
+        type: "NEW_MEMBER",
+        createdAtISO: createdAt,
+        actorUserId: authed.userId,
+        actorDisplayName: displayName,
+        actorAvatarUrl: null
+      });
+    } catch (e) {
+      console.error("club feed write failed (club create):", e);
+    }
+
 
     return json(201, { clubId }, event);
   } catch (err: any) {

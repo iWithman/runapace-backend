@@ -1,8 +1,8 @@
-import { PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 
 import { ddb } from "../../db/dynamo";
-import { eventPK, eventSK } from "../../db/keys";
+import { eventPK, eventSK, userPK } from "../../db/keys";
 
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, errorJson, planLimit } from "../../middleware/http";
@@ -18,6 +18,7 @@ import { notifyClubMembers } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 
 import { getOwnerPlanForClub } from "../../billing/ownerPlan";
+import { putClubActivity } from "../../services/clubFeedService";
 
 function eventGsi(clubId: string, eventId: string) {
   return {
@@ -142,6 +143,32 @@ export const handler = async (event: any) => {
         ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
       })
     );
+
+    const userRes = await ddb.send(
+      new GetCommand({
+        TableName: process.env.USERS_TABLE!,
+        Key: { PK: userPK(authed.userId) }
+      })
+    );
+    const user = userRes.Item as any | undefined;
+
+    try {
+      await putClubActivity({
+        clubId,
+        clubName: null, 
+        type: "event",
+        createdAtISO: createdAt,
+        actorUserId: authed.userId,
+        actorDisplayName: user?.displayName ?? "Runner",
+        actorAvatarUrl: null,
+        eventId,
+        title: body.title ?? null,
+        startsAtISO: body.startAt,
+        locationLabel: body.location ?? null
+      });
+    } catch (e) {
+      console.error("club feed write failed (event):", e);
+    }
 
     try {
       const memberIds = await listClubMemberUserIds(clubId);

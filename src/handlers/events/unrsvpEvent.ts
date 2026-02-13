@@ -2,7 +2,7 @@ import { TransactWriteCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, notFound, errorJson } from "../../middleware/http";
-import { rsvpPK, rsvpSK, userPK } from "../../db/keys";
+import { rsvpPK, rsvpSK, userPK, clubAnalyticsPK, clubAnalyticsSK } from "../../db/keys";
 import { getUserRole } from "../../services/authzService";
 import { lookupEventById } from "../../services/eventLookup";
 import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
@@ -10,7 +10,6 @@ import { buildNotification, fanoutNotifications } from "../../services/notificat
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { nowISO } from "../../utils/now";
-import { clubAnalyticsPK, clubAnalyticsSK } from "../../db/keys";
 
 function dayFromIso(iso: string) {
   return String(iso).slice(0, 10); // "YYYY-MM-DD"
@@ -35,10 +34,11 @@ export const handler = async (event: any) => {
 
     const existing = await lookupEventById(clubId, eventId);
     if (!existing) return notFound("Event not found", event);
+
     const createdAt = nowISO();
+    const ev: any = existing;
 
     try {
-      const ev: any = existing;
       await ddb.send(
         new TransactWriteCommand({
           ReturnCancellationReasons: true,
@@ -50,17 +50,16 @@ export const handler = async (event: any) => {
                   PK: rsvpPK(eventId),
                   SK: rsvpSK(authed.userId)
                 },
-                ConditionExpression: "attribute_exists(PK)"
+                ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)"
               }
             },
             {
               Update: {
                 TableName: process.env.EVENTS_TABLE!,
                 Key: { PK: ev.PK, SK: ev.SK },
-                UpdateExpression:
-                  "SET rsvpCount = if_not_exists(rsvpCount, :z) - :inc",
+                UpdateExpression: "SET rsvpCount = if_not_exists(rsvpCount, :z) - :inc",
                 ConditionExpression:
-                  "attribute_not_exists(rsvpCount) OR rsvpCount >= :inc",
+                  "attribute_exists(PK) AND (attribute_not_exists(rsvpCount) OR rsvpCount >= :inc)",
                 ExpressionAttributeValues: {
                   ":z": 0,
                   ":inc": 1
@@ -74,6 +73,7 @@ export const handler = async (event: any) => {
                   PK: clubAnalyticsPK(clubId),
                   SK: clubAnalyticsSK(dayFromIso(createdAt))
                 },
+                // NOTE: we only increment eventUnrsvps (no decrement of eventRsvps)
                 UpdateExpression:
                   "ADD eventUnrsvps :inc SET updatedAt = :now, clubId = :clubId, #day = :day",
                 ExpressionAttributeNames: {
@@ -84,7 +84,7 @@ export const handler = async (event: any) => {
                   ":now": createdAt,
                   ":clubId": clubId,
                   ":day": dayFromIso(createdAt)
-                },
+                }
               }
             }
           ]
@@ -96,6 +96,8 @@ export const handler = async (event: any) => {
       }
       throw err;
     }
+
+    // Notifications (best-effort)
     try {
       const adminIds = await listClubAdminUserIds(clubId);
       const recipients = Array.from(new Set(adminIds)).filter((id) => id !== authed.userId);
@@ -133,6 +135,7 @@ export const handler = async (event: any) => {
             metadata: { clubId, eventId, action: "unrsvp" }
           })
         );
+
         await fanoutNotifications(items);
       }
     } catch (nerr) {

@@ -74,3 +74,7 @@ export const notifUnreadGsi1Pk = (userId: string) => `UNREAD#${userId}`;
 export const notifUnreadGsi1Sk = (createdAt: string, notificationId: string) =>
   `UNREAD#${createdAt}#${notificationId}`;
 
+export const userInvitesPK = (userId: string) => `USER#${userId}`; // if invites stored under USER
+export const userRsvpPK = (userId: string) => `USER#${userId}`; // same
+export const clubFeedPK = (clubId: string) => `FEED#CLUB#${clubId}`;
+

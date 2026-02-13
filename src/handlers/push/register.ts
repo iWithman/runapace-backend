@@ -21,6 +21,7 @@ export const handler = async (event: any) => {
     if ((body as any).statusCode) return body;
 
     const token = String(body.token).trim();
+    const now = new Date().toISOString();
 
     const me = await ddb.send(
       new GetCommand({
@@ -47,14 +48,14 @@ export const handler = async (event: any) => {
         ExpressionAttributeValues: {
           ":empty": [],
           ":t": [token],
-          ":now": new Date().toISOString()
+          ":now": now
         }
       })
     );
 
     return json(200, { ok: true }, event);
-  } catch (err) {
-    console.error("push register error:", err);
+  } catch (err: any) {
+    console.error("push register error:", err?.name, err?.message, err);
     return errorJson(500, "INTERNAL_ERROR", "Failed to register push token", event);
   }
 };

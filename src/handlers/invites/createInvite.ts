@@ -25,6 +25,7 @@ import { requireProForAdmin } from "../../billing/adminGate";
 import { getClubById } from "../../middleware/requireClubOwner";
 import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
 import { createNotificationAndMaybePush } from "../../services/notificationPushBridge";
+import { putClubActivity } from "../../services/clubFeedService";
 
 const findUserByEmailLower = async (emailLower: string) => {
   const res = await ddb.send(
@@ -180,6 +181,19 @@ export const handler = async (event: any) => {
         }
       })
     );
+
+     try {
+       await putClubActivity({
+         clubId,
+         clubName: club.name ?? null,
+         type: "NEW_MEMBER",
+         createdAtISO: createdAt,
+         actorUserId: authed.userId,
+         actorDisplayName: inviter?.displayName ?? null
+       });
+     } catch (e) {
+       console.error("club feed write failed (NEW_MEMBER):", e);
+     }
 
     if (invitedUser?.userId && invitedUser.userId !== authed.userId) {
       try {
