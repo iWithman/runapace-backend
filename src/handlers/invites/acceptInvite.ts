@@ -15,8 +15,8 @@ import { nowISO } from "../../utils/now";
 import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
 import {
   buildNotification,
-  createNotification,
-  createNotificationAndMaybePush
+  createNotificationAndMaybePush,
+  fanoutNotificationsAndMaybePush, // ✅ add this
 } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
@@ -74,7 +74,7 @@ export const handler = async (event: any) => {
     const joinedAt = nowISO();
 
     const adminIds = await listClubAdminUserIds(clubId);
-    const recipients = adminIds.filter((id) => id !== authed.userId);
+    const recipients = adminIds.filter((id) => id && id !== authed.userId);
 
     const userRes = await ddb.send(
       new GetCommand({
@@ -163,6 +163,7 @@ export const handler = async (event: any) => {
       console.error("club feed write failed (NEW_MEMBER):", e);
     }
 
+    // ✅ Notifications (single inviter push + admin fanout push)
     try {
       const clubName = invite.clubName ?? "the club";
 
@@ -172,6 +173,7 @@ export const handler = async (event: any) => {
       };
       const label = actorLabel(actor);
 
+      // 1) Push to inviter (JOIN_ACCEPTED)
       const inviterUserId = invite.invitedByUserId ?? invite.createdByUserId ?? null;
 
       if (inviterUserId && inviterUserId !== authed.userId) {
@@ -185,12 +187,14 @@ export const handler = async (event: any) => {
           clubId,
           entity: { kind: "member", id: authed.userId },
           route: `/clubs/${clubId}`,
-          metadata: { clubId, userId: authed.userId, action: "invite_accepted" }
+          metadata: { clubId, userId: authed.userId, action: "invite_accepted" },
+          push: { shouldSend: true }, // ✅ set at build time
         });
 
-        await createNotification(notif);
+        await createNotificationAndMaybePush(notif);
       }
 
+      // 2) Fanout to admins (NEW_MEMBER) — in-app only unless you add NEW_MEMBER to PUSH_TYPES
       if (recipients.length) {
         const items = recipients.map((userId) =>
           buildNotification({
@@ -203,15 +207,12 @@ export const handler = async (event: any) => {
             clubId,
             entity: { kind: "member", id: authed.userId },
             route: `/clubs/${clubId}/members`,
-            metadata: { clubId, userId: authed.userId, action: "joined" }
+            metadata: { clubId, userId: authed.userId, action: "joined" },
+            push: { shouldSend: true }, // ✅ will only actually push if NEW_MEMBER is in PUSH_TYPES
           })
         );
 
-        // keeping your call style
-        await createNotificationAndMaybePush({
-          ...items,
-          push: { ...(items as any).push ?? {}, shouldSend: true }
-        } as any);
+        await fanoutNotificationsAndMaybePush(items);
       }
     } catch (e) {
       console.error("ACCEPT_INVITE notifications failed:", e);

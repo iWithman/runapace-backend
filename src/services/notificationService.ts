@@ -22,6 +22,8 @@ export type NotificationType =
   | "EVENT_CREATED"
   | "EVENT_UPDATED"
   | "EVENT_REMINDER"
+  | "EVENT_CANCELED"
+  | "EVENT_RESCHEDULED"
   | "NEW_POST"
   | "ANNOUNCEMENT"
   | "ROLE_CHANGED"
@@ -42,6 +44,8 @@ const PUSH_TYPES = new Set([
   "EVENT_CREATED",
   "EVENT_UPDATED",
   "EVENT_REMINDER",
+  "EVENT_CANCELED",
+  "EVENT_RESCHEDULED",
   "ANNOUNCEMENT",
   "JOIN_ACCEPTED",
   "COMMENT"
@@ -76,10 +80,25 @@ async function getExpoTokensForUsers(userIds: string[]) {
     );
 
     const items = (res.Responses?.[process.env.USERS_TABLE!] ?? []) as any[];
+
     for (const it of items) {
       const uid = String(it.PK).replace("USER#", "");
-      const raw = Array.isArray(it.expoPushTokens) ? it.expoPushTokens : [];
-      const tokens = raw.map(String).filter(Boolean).filter(isExpoPushToken);
+
+      const raw = (it as any).expoPushTokens;
+
+      const arr: any[] = Array.isArray(raw)
+        ? raw
+        : raw instanceof Set
+          ? Array.from(raw)
+          : raw && typeof raw === "object" && typeof raw.values === "function"
+            ? Array.from(raw.values())
+            : [];
+
+      const tokens = arr
+        .map(String)
+        .filter(Boolean)
+        .filter(isExpoPushToken);
+
       out.set(uid, Array.from(new Set(tokens)));
     }
   }
@@ -516,6 +535,17 @@ export async function notifyClubMembers({
     (id) => id && id !== actorUserId
   );
 
+  const pushTargets = unique.filter((id) => id !== actorUserId);
+
+  console.log("notifyClubMembers", {
+    type,
+    recipients: recipients.length,
+    unique: unique.length,
+    pushTargets: pushTargets.length,
+    actorUserId
+  });
+
+
   const items = unique.map((userId) =>
     buildNotification({
       userId,
@@ -541,11 +571,11 @@ export async function notifyClubMembers({
   if (!shouldPush(type)) return;
 
   try {
-    const tokenMap = await getExpoTokensForUsers(unique);
+    const tokenMap = await getExpoTokensForUsers(pushTargets);
 
     const pushMessages: { to: string; title?: string; body: string; data?: any; sound?: "default" }[] = [];
 
-    for (const userId of unique) {
+    for (const userId of pushTargets) {
       const tokens = tokenMap.get(userId) ?? [];
       for (const t of tokens) {
         pushMessages.push({
@@ -553,7 +583,13 @@ export async function notifyClubMembers({
           title,
           body: message,
           sound: "default",
-          data: { type, route, clubId, entity: entity ?? null, metadata: metadata ?? null }
+          data: {
+            type,
+            route,
+            clubId,
+            entity: entity ?? null,
+            metadata: metadata ?? null
+          }
         });
       }
     }

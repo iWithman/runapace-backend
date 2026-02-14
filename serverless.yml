@@ -23,6 +23,7 @@ provider:
     cors:
       allowedOrigins:
         - https://dashboard.runapace.app
+        - https://test.runapace.app
         - https://test.d2cfq4ppakl1v9.amplifyapp.com
         - ${self:provider.environment.MY_FRONTEND_URL}
         - http://localhost:3000

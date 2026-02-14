@@ -215,8 +215,7 @@ export const handler = async (event: any) => {
           clubId,
           entity: { kind: "invite", id: inviteId },
           route: "/(tabs)/invites",
-          metadata: { clubId, inviteId },
-          push: { shouldSend: true }
+          metadata: { clubId, inviteId }
         });
 
         await createNotificationAndMaybePush({
