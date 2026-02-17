@@ -36,7 +36,8 @@ export const handler = async (event: any) => {
         return `events/${body.clubId}/${body.eventId}/image.jpg`;
 
       case "post-attachment":
-        return `posts/${body.clubId}/${body.postId}/${nanoid()}.${body.fileExt}`;
+        return `posts/${body.clubId}/attachments/${nanoid()}.${body.fileExt}`;
+
     }
   })();
 

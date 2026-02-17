@@ -243,11 +243,14 @@ export const handler = async (event: any) => {
       await putClubActivity({
         clubId,
         clubName: body.name,
+        clubImageKey: null, 
         type: "NEW_MEMBER",
         createdAtISO: createdAt,
         actorUserId: authed.userId,
-        actorDisplayName: displayName,
-        actorAvatarUrl: null
+        actorDisplayName: displayName ?? "Runner",
+        actorAvatarKey: user?.avatarKey ?? null,
+        route: `/clubs/${clubId}/members/${authed.userId}`,
+        metadata: { action: "club_created" }
       });
     } catch (e) {
       console.error("club feed write failed (club create):", e);

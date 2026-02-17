@@ -33,6 +33,17 @@ export const rsvpSK = (userId: string) => `USER#${userId}`;
 export const rsvpGsiPK = (userId: string) => `USER#${userId}`;
 export const rsvpGsiSK = (startAt: string, eventId: string) => `START#${startAt}#EVENT#${eventId}`;
 
+const PAD_WIDTH = 11;
+
+export const padEpoch = (epochSeconds: number) => String(epochSeconds).padStart(PAD_WIDTH, "0");
+
+export const rsvpGsi2PK = (userId: string) => rsvpGsiPK(userId);
+
+export const rsvpGsi2SK = (startsAtEpochSeconds: number, eventId: string) =>
+  `TS#${padEpoch(startsAtEpochSeconds)}#EVENT#${eventId}`;
+
+export const rsvpGsi2SkFromEpoch = (epochSeconds: number) => `TS#${padEpoch(epochSeconds)}`;
+
 export const savedPK = (userId: string) => `USER#${userId}`;
 export const savedPointerSK = (clubId: string) => `CLUB#${clubId}`;
 export const savedListSK = (savedAtISO: string, clubId: string) =>

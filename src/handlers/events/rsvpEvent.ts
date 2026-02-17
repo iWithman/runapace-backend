@@ -2,7 +2,17 @@ import { TransactWriteCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, notFound, errorJson } from "../../middleware/http";
-import { rsvpPK, rsvpSK, rsvpGsiPK, rsvpGsiSK, userPK, clubAnalyticsPK, clubAnalyticsSK } from "../../db/keys";
+import {
+  rsvpPK,
+  rsvpSK,
+  rsvpGsiPK,
+  rsvpGsiSK,
+  rsvpGsi2PK,
+  rsvpGsi2SK,
+  userPK,
+  clubAnalyticsPK,
+  clubAnalyticsSK
+} from "../../db/keys";
 import { nowISO } from "../../utils/now";
 import { getUserRole } from "../../services/authzService";
 import { lookupEventById } from "../../services/eventLookup";
@@ -13,6 +23,13 @@ import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 function dayFromIso(iso: string) {
   return String(iso).slice(0, 10); // "YYYY-MM-DD"
+}
+
+function isoToEpochSeconds(iso: string | null): number | null {
+  if (!iso) return null;
+  const ms = Date.parse(String(iso));
+  if (!Number.isFinite(ms)) return null;
+  return Math.floor(ms / 1000);
 }
 
 export const handler = async (event: any) => {
@@ -38,6 +55,7 @@ export const handler = async (event: any) => {
     const createdAt = nowISO();
 
     const ev: any = existing;
+
     const startAt = ev.startAt ?? null;
     const title = ev.title ?? ev.name ?? null;
 
@@ -46,7 +64,10 @@ export const handler = async (event: any) => {
         ? ev.location
         : ev.location?.placeName || ev.location?.address1 || ev.location?.name || null;
 
-    const rsvpItem = {
+    // LONG-TERM: epoch + GSI2 for future/past queries
+    const startsAtEpoch = isoToEpochSeconds(startAt);
+
+    const rsvpItem: any = {
       PK: rsvpPK(eventId),
       SK: rsvpSK(authed.userId),
       clubId,
@@ -59,6 +80,12 @@ export const handler = async (event: any) => {
       GSI1PK: rsvpGsiPK(authed.userId),
       GSI1SK: rsvpGsiSK(startAt || "0000", eventId)
     };
+
+    if (startsAtEpoch != null) {
+      rsvpItem.startsAtEpoch = startsAtEpoch;
+      rsvpItem.GSI2PK = rsvpGsi2PK(authed.userId);
+      rsvpItem.GSI2SK = rsvpGsi2SK(startsAtEpoch, eventId);
+    }
 
     try {
       await ddb.send(
@@ -109,7 +136,6 @@ export const handler = async (event: any) => {
       );
     } catch (err: any) {
       if (err?.name === "TransactionCanceledException") {
-        // already RSVPed
         return json(200, { rsvped: true, alreadyRsvped: true }, event);
       }
       throw err;

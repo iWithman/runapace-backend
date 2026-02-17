@@ -164,18 +164,24 @@ export const handler = async (event: any) => {
 
     // Feed activity (best-effort)
     try {
+      const content = String(body.content || "").trim();
+      const mediaKeys = Array.isArray(body.mediaKeys) ? body.mediaKeys : [];
       await putClubActivity({
         clubId,
         clubName: club?.name ?? null,
-        type: "post",
+        clubImageKey: club?.imageKey ?? null,
+        type: "POST_CREATED",
         createdAtISO: createdAt,
         actorUserId: authed.userId,
         actorDisplayName: user?.displayName ?? "Runner",
-        actorAvatarUrl: null,
+        actorAvatarKey: user?.avatarKey ?? null,
         postId,
-        contentSnippet: String(body.content || "").trim().slice(0, 160),
+        contentSnippet: content,
+        mediaKeys,
         likeCount: 0,
-        commentCount: 0
+        commentCount: 0,
+        route: `/clubs/${clubId}/post/${postId}`,
+        metadata: { action: "post_created" }
       });
     } catch (e) {
       console.error("club feed write failed (post):", e);

@@ -153,19 +153,28 @@ export const handler = async (event: any) => {
     const user = userRes.Item as any | undefined;
 
     try {
+      const locLabel =
+        typeof body.location === "string"
+          ? body.location
+          : body.location?.placeName || body.location?.name || null;
+
       await putClubActivity({
         clubId,
-        clubName: null, 
-        type: "event",
+        clubName: club?.name ?? null,
+        clubImageKey: club?.imageKey ?? null,
+        type: "EVENT_CREATED",
         createdAtISO: createdAt,
         actorUserId: authed.userId,
         actorDisplayName: user?.displayName ?? "Runner",
-        actorAvatarUrl: null,
+        actorAvatarKey: user?.avatarKey ?? null,
         eventId,
         title: body.title ?? null,
-        startsAtISO: body.startAt,
-        locationLabel: body.location ?? null
+        startsAtISO: body.startAt ?? null,
+        locationLabel: locLabel,
+        route: `/clubs/${clubId}/events/${eventId}`,
+        metadata: { action: "event_created" }
       });
+
     } catch (e) {
       console.error("club feed write failed (event):", e);
     }

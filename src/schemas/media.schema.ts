@@ -40,7 +40,6 @@ export const presignSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("post-attachment"),
     clubId: z.string().min(1),
-    postId: z.string().min(1),
     ...imageFile,
   }),
 ]);

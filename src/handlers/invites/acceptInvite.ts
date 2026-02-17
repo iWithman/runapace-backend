@@ -153,12 +153,16 @@ export const handler = async (event: any) => {
       await putClubActivity({
         clubId,
         clubName: invite.clubName ?? null,
-        type: "NEW_MEMBER",
+        clubImageKey: invite.clubImageKey ?? null, // if you store it on invite; otherwise hydrate club once
+        type: "INVITE_ACCEPTED",
         createdAtISO: joinedAt,
         actorUserId: authed.userId,
         actorDisplayName: user?.displayName ?? "Runner",
-        actorAvatarUrl: null
+        actorAvatarKey: user?.avatarKey ?? null,
+        route: `/clubs/${clubId}/members/${authed.userId}`,
+        metadata: { action: "invite_accepted", inviteId: invite.inviteId ?? null }
       });
+
     } catch (e) {
       console.error("club feed write failed (NEW_MEMBER):", e);
     }

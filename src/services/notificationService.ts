@@ -5,7 +5,7 @@ import {
   notifSk,
   notifUnreadGsi1Pk,
   notifUnreadGsi1Sk
-} from "../db/notificationKeys";
+} from "../db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "../utils/cursor";
 import { ddb } from "../db/dynamo";
 import { actorLabel } from "../lib/actorLabel";
