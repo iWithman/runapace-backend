@@ -5,7 +5,7 @@ import { forbidden, json, errorJson } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { getUserRole } from "../../services/authzService";
 import { lookupEventById } from "../../services/eventLookup";
-import { checkinPK, checkinSK } from "../../db/keys";
+import { checkinGsiPK, checkinGsiSK, checkinPK, checkinSK } from "../../db/keys";
 import { verifyCheckinToken } from "../../lib/checkinToken";
 import { nowISO } from "../../utils/now";
 import { haversineMeters } from "../../utils/distance";
@@ -84,22 +84,53 @@ export const handler = async (event: any) => {
     }
 
     const checkedInAt = nowISO();
-    const method = String(body.method ?? (lat != null && lng != null ? "gps" : "token"));
+    const method = String(
+      body.method ?? (lat != null && lng != null ? "gps" : "token"),
+    );
 
-    const checkinItem = {
-      PK: checkinPK(eventId),
-      SK: checkinSK(authed.userId),
-      clubId,
-      eventId,
-      userId: authed.userId,
-      checkedInAt,
-      method,
-      lat,
-      lng,
-      distanceM,
-      GSI1PK: `USER#${authed.userId}`,
-      GSI1SK: `TS#${checkedInAt}#EVENT#${eventId}`
-    };
+   // after you load `existing` event (you already do)
+// ... inside handler after checkedInAt/method are computed, and you have `existing`
+
+const ev: any = existing;
+
+// your event uses `startAt` in RSVP handler, so use that
+const startAt = ev.startAt ?? ev.startsAt ?? null;
+const title = ev.title ?? ev.name ?? null;
+
+const locationLabel =
+  typeof ev.location === "string"
+    ? ev.location
+    : ev.location?.placeName || ev.location?.address1 || ev.location?.name || null;
+
+// if your events store a club image key somewhere else, adjust this
+const clubImageKey = ev.clubImageKey ?? null;
+
+const checkinItem = {
+  PK: checkinPK(eventId),
+  SK: checkinSK(authed.userId),
+
+  clubId,
+  eventId,
+  userId: authed.userId,
+
+  // ✅ denormalized fields used by profile activity feed
+  startAt,
+  title,
+  locationLabel,
+  clubImageKey,
+
+  checkedInAt,
+  method,
+  lat,
+  lng,
+  distanceM,
+
+  // ✅ match your real key helpers
+  GSI1PK: checkinGsiPK(authed.userId),
+  GSI1SK: checkinGsiSK(checkedInAt, eventId)
+};
+
+
 
     try {
       await ddb.send(

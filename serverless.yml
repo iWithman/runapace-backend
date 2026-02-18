@@ -206,6 +206,32 @@ functions:
           method: GET
           authorizer: cognitoJwt
 
+  getMyActivity:
+    handler: src/handlers/activity/getMyActivity.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /me/activity
+          authorizer: cognitoJwt
+
+  getMemberPublicActivity:
+    handler: src/handlers/members/getMemberPublicActivity.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /members/{userId}/activity
+
+          
+  adminBackfillCheckins:
+    handler: src/handlers/admin/backfillCheckins.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /admin/checkins/backfill
+    environment:
+      EVENT_CHECKINS_TABLE: ${self:provider.environment.EVENT_CHECKINS_TABLE}
+      EVENTS_TABLE: ${self:provider.environment.EVENTS_TABLE}
+
   # -------------------
   # CLUBS
   # -------------------
@@ -308,7 +334,7 @@ functions:
       - httpApi:
           path: /members/{userId}
           method: GET
-          authorizer: cognitoJwt
+          # authorizer: cognitoJwt
 
   getMemberProfile:
     handler: src/handlers/clubs/getMemberProfile.handler
