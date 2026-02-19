@@ -576,6 +576,14 @@ functions:
           method: POST
           authorizer: cognitoJwt
 
+  resolveMediaPublic:
+    handler: src/handlers/media/resolvePublic.handler
+    events:
+      - httpApi:
+          path: /public/media/resolve
+          method: POST
+
+
   feedbackCreate:
     handler: src/handlers/feedback/createFeedback.handler
     events:
