@@ -109,6 +109,8 @@ export const handler = async (event: any) => {
     .map((id) => {
       const u = usersById[id];
       if (!u) return null;
+      
+      if ((u.deleteStatus ?? null) === "pending_delete") return null;
 
       if ((u.status ?? "active") !== "active") return null;
 

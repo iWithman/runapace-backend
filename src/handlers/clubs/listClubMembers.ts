@@ -37,16 +37,21 @@ export const handler = async (event: any) => {
     new QueryCommand({
       TableName: process.env.CLUB_MEMBERS_TABLE!,
       KeyConditionExpression: "#pk = :pk",
-      ExpressionAttributeNames: { "#pk": "PK" },
-      ExpressionAttributeValues: { ":pk": pk },
+      ExpressionAttributeNames: {
+        "#pk": "PK",
+        "#status": "status"
+      },
+      ExpressionAttributeValues: {
+        ":pk": pk,
+        ":active": "active"
+      },
+      FilterExpression: "#status = :active",
       Limit: fetchLimit,
       ExclusiveStartKey: cursor
     })
   );
 
-  const memberships = ((res.Items || []) as any[]).filter(
-    (m) => (m.status ?? "active") === "active" && !!m.userId
-  );
+  const memberships = ((res.Items || []) as any[]).filter((m) => !!m.userId);
 
   const userIds = Array.from(new Set(memberships.map((m) => String(m.userId))));
   const keys = userIds.map((uid) => ({ PK: userPK(uid) }));
@@ -60,7 +65,7 @@ export const handler = async (event: any) => {
           [process.env.USERS_TABLE!]: {
             Keys: batch,
             ProjectionExpression:
-              "userId, bibId, displayName, avatarKey, homeCity, pace, #status",
+              "userId, bibId, displayName, avatarKey, homeCity, pace, showPace, #status, deleteStatus, profileVisibility",
             ExpressionAttributeNames: {
               "#status": "status"
             }
@@ -70,15 +75,25 @@ export const handler = async (event: any) => {
     );
 
     const users = (batchRes.Responses?.[process.env.USERS_TABLE!] || []) as any[];
-    for (const u of users) usersById[u.userId] = u;
+    for (const u of users) usersById[String(u.userId)] = u;
   }
 
   const items = memberships
     .map((m) => {
-      const u = usersById[m.userId];
+      const u = usersById[String(m.userId)];
       if (!u) return null;
 
       if ((u.status ?? "active") !== "active") return null;
+      if ((u.deleteStatus ?? null) === "pending_delete") return null;
+
+      const displayName = m.displayName ?? u.displayName ?? null;
+
+      if (query && query.length) {
+        const dn = String(displayName ?? "").toLowerCase();
+        if (!dn.includes(query)) return null;
+      }
+
+      const showPace = m.showPace ?? u.showPace ?? false;
 
       return {
         clubId,
@@ -87,25 +102,20 @@ export const handler = async (event: any) => {
         status: m.status ?? "active",
         joinedAt: m.joinedAt ?? null,
         bibId: m.bibId ?? u.bibId ?? null,
-        displayName: m.displayName ?? u.displayName ?? null,
+        displayName,
         avatarKey: m.avatarKey ?? u.avatarKey ?? null,
         homeCity: m.homeCity ?? u.homeCity ?? null,
-        pace: m.pace ?? u.pace ?? null,
-        showPace: m.showPace ?? false
+        pace: showPace ? (m.pace ?? u.pace ?? null) : null,
+        showPace
       };
     })
     .filter(Boolean) as any[];
 
-  const filtered =
-    query && query.length
-      ? items.filter((it: any) => String(it.displayName ?? "").toLowerCase().includes(query))
-      : items;
-
   return json(
     200,
     {
-      items: filtered.slice(0, limit),
-      nextCursor: encodeCursor(res.LastEvaluatedKey),
+      items: items.slice(0, limit),
+      nextCursor: encodeCursor(res.LastEvaluatedKey)
     },
     event
   );

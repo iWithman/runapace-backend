@@ -1,9 +1,21 @@
-import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb"
+import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb"
 import { ddb } from "../../db/dynamo"
 import { clubPK, clubMembersPK, clubMembersSK } from "../../db/keys"
 import { requireAuth } from "../../middleware/requireAuth"
 import { json, errorJson, notFound } from "../../middleware/http"
 import { requireActiveUser } from "../../middleware/requireActiveUser"
+
+async function countMembers(clubId: string) {
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: process.env.CLUB_MEMBERS_TABLE!,
+      KeyConditionExpression: "PK = :pk",
+      ExpressionAttributeValues: { ":pk": clubMembersPK(clubId) },
+      Select: "COUNT"
+    })
+  );
+  return res.Count ?? 0;
+}
 
 export const handler = async (event: any) => {
   try {
@@ -52,9 +64,44 @@ export const handler = async (event: any) => {
       return json(200, { left: true }, event)
     } catch (err: any) {
       if (err?.name === "TransactionCanceledException") {
-        return json(200, { left: true, alreadyLeft: true }, event)
+        const memberKey = { PK: clubMembersPK(clubId), SK: clubMembersSK(authed.userId) };
+
+        const m = await ddb.send(
+          new GetCommand({
+            TableName: process.env.CLUB_MEMBERS_TABLE!,
+            Key: memberKey
+          })
+        );
+
+        if (m.Item) {
+          console.error("leaveClub canceled but member still exists", {
+            clubId,
+            userId: authed.userId,
+            err
+          });
+          return errorJson(500, "INTERNAL_ERROR", "Failed to leave club", event);
+        }
+
+        const actual = await countMembers(clubId);
+        try {
+          await ddb.send(
+            new UpdateCommand({
+              TableName: process.env.CLUBS_TABLE!,
+              Key: { PK: clubPK(clubId) },
+              UpdateExpression: "SET memberCount = :n",
+              ExpressionAttributeValues: { ":n": actual },
+              ConditionExpression: "attribute_exists(PK)"
+            })
+          );
+
+          return json(200, { left: true, alreadyLeft: true, repaired: true, memberCount: actual }, event);
+        } catch (rerr) {
+          console.error("leaveClub repair failed", { clubId, userId: authed.userId, rerr });
+          return json(200, { left: true, alreadyLeft: true, repaired: false, memberCount: actual }, event);
+        }
       }
-      throw err
+
+      throw err;
     }
   } catch (err) {
     console.error("leaveClub error:", err)

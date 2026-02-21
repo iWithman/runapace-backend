@@ -147,11 +147,9 @@ export const handler = async (event: any) => {
       status: "active",
       joinedAt: now,
 
-      // ✅ club list on profile
       clubName,
       clubImageKey,
 
-      // ✅ denorm member fields for search lists (avoid BatchGet in listMembers)
       displayName,
       displayNameLower,
       homeCity,
@@ -160,7 +158,6 @@ export const handler = async (event: any) => {
       bibId,
       bibNormalized,
 
-      // ✅ GSIs
       GSI1PK: gsi1pk,
       GSI1SK: gsi1sk,
 
@@ -172,6 +169,9 @@ export const handler = async (event: any) => {
 
       GSI4PK: gsi4pk,
       GSI4SK: gsi4sk,
+
+      GSI_ACTIVE_PK: clubPK(clubId),
+      GSI_ACTIVE_SK: `USER#${authed.userId}`,
     });
 
     if (hasPendingInvite) {

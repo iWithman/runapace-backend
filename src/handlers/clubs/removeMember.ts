@@ -1,10 +1,22 @@
-import { GetCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand, UpdateCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
-import { clubMembersPK, clubMembersSK } from "../../db/keys";
+import { clubMembersPK, clubMembersSK, clubPK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, notFound } from "../../middleware/http";
 import { requirePermission } from "../../services/authzService";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+
+async function countMembers(clubId: string) {
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: process.env.CLUB_MEMBERS_TABLE!,
+      KeyConditionExpression: "PK = :pk",
+      ExpressionAttributeValues: { ":pk": clubMembersPK(clubId) },
+      Select: "COUNT"
+    })
+  );
+  return res.Count ?? 0;
+}
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -31,12 +43,43 @@ export const handler = async (event: any) => {
   if (membership.role === "owner") return forbidden("Cannot remove owner", event);
 
   await ddb.send(
-    new DeleteCommand({
-      TableName: process.env.CLUB_MEMBERS_TABLE!,
-      Key: { PK: clubMembersPK(clubId), SK: clubMembersSK(targetUserId) },
-      ConditionExpression: "attribute_exists(PK)",
+    new TransactWriteCommand({
+      TransactItems: [
+        {
+          Delete: {
+            TableName: process.env.CLUB_MEMBERS_TABLE!,
+            Key: { PK: clubMembersPK(clubId), SK: clubMembersSK(targetUserId) },
+            ConditionExpression: "attribute_exists(PK) AND attribute_exists(SK)"
+          }
+        },
+        {
+          Update: {
+            TableName: process.env.CLUBS_TABLE!,
+            Key: { PK: clubPK(clubId) },
+            UpdateExpression: "SET memberCount = if_not_exists(memberCount, :one) + :negOne",
+            ExpressionAttributeValues: { ":negOne": -1, ":one": 1, ":zero": 0 },
+            ConditionExpression:
+              "attribute_exists(PK) AND (attribute_not_exists(memberCount) OR memberCount > :zero)"
+          }
+        }
+      ]
     })
   );
+
+  const repair = event?.queryStringParameters?.repair === "1";
+  if (repair) {
+    const actual = await countMembers(clubId);
+    await ddb.send(
+      new UpdateCommand({
+        TableName: process.env.CLUBS_TABLE!,
+        Key: { PK: clubPK(clubId) },
+        UpdateExpression: "SET memberCount = :n",
+        ExpressionAttributeValues: { ":n": actual },
+        ConditionExpression: "attribute_exists(PK)"
+      })
+    );
+    return json(200, { ok: true, repaired: true, memberCount: actual }, event);
+  }
 
   return json(200, { ok: true }, event);
 };
