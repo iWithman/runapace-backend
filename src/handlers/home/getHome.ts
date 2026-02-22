@@ -695,7 +695,7 @@ export const handler = async (event: any) => {
         clubName: i.clubName ?? club?.name ?? null,
         homeCity: i.homeCity ?? club?.homeCity ?? club?.city ?? null,
         role: i.role ?? "member",
-        route: clubId && i.inviteId ? `/clubs/${String(i.inviteId)}` : "/invites"
+        route: clubId && i.inviteId ? `/clubs/${String(clubId)}` : "/invites"
       };
     });
 
