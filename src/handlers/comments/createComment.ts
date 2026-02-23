@@ -12,6 +12,7 @@ import { buildNotification, createNotificationAndMaybePush } from "../../service
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { getActorForUser } from "../../lib/actor";
+import { feedIncCommentCountBySK } from "../../services/clubFeedCounters";
 
 const schema = z.object({
   content: z.string().min(1).max(500),
@@ -84,6 +85,16 @@ export const handler = async (event: any) => {
         ]
       })
     );
+
+    if (post.feedActivitySK) {
+      await feedIncCommentCountBySK({
+        clubId: post.clubId,
+        activitySK: post.feedActivitySK,
+        inc: +1
+      });
+    } else {
+      console.warn("Missing post.feedActivitySK; skipping feed comment counter update", { postId });
+    }
 
     try {
       const postAuthorId = (post as any).authorUserId ?? (post as any).createdByUserId ?? null;

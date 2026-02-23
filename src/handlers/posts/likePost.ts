@@ -8,6 +8,7 @@ import { userPK, postLikesPK, postLikesSK } from "../../db/keys";
 import { buildNotification, createNotification } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { feedIncLikeCountBySK } from "../../services/clubFeedCounters";
 
 function ttlDays(days: number) {
   const sec = Math.floor(Date.now() / 1000);
@@ -63,6 +64,23 @@ export const handler = async (event: any) => {
           ],
         })
       );
+
+      if (post.feedActivitySK) {
+        await feedIncLikeCountBySK({
+          clubId: post.clubId,
+          activitySK: post.feedActivitySK,
+          inc: +1
+        });
+      } else {
+        console.warn(
+          "Missing post.feedActivitySK; skipping feed counter update",
+          {
+            postId,
+            clubId: post.clubId
+          }
+        );
+      }
+
     } catch (err: any) {
       if (err?.name === "TransactionCanceledException") {
         return json(200, { liked: true, alreadyLiked: true }, event);

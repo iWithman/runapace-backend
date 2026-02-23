@@ -14,42 +14,50 @@ export type ClubFeedType =
   | "POST_LIKED"
   | "POST_COMMENTED";
 
-export type PutClubActivityInput = {
-  clubId: string;
 
-  clubName?: string | null;
-  clubImageKey?: string | null;
+export async function putClubActivity(input: any) {
+  const activityId = nanoid();
+  const SK = `ACT#${input.createdAtISO}#${activityId}`;
 
-  type: ClubFeedType;
+  await ddb.send(
+    new PutCommand({
+      TableName: process.env.CLUB_FEED_TABLE!,
+      Item: {
+        PK: clubFeedPK(input.clubId),
+        SK,
 
-  createdAtISO: string;
+        entityType: "clubActivity",
+        activityId,
 
-  route?: string | null;
+        clubId: input.clubId,
+        clubName: input.clubName ?? null,
+        clubImageKey: input.clubImageKey ?? null,
 
-  actorUserId?: string | null;
-  actorDisplayName?: string | null;
+        type: input.type,
+        createdAt: input.createdAtISO,
 
-  actorAvatarKey?: string | null;
+        actorUserId: input.actorUserId ?? null,
+        actorDisplayName: input.actorDisplayName ?? null,
+        actorAvatarKey: input.actorAvatarKey ?? null,
 
-  actorAvatarUrl?: string | null;
+        postId: input.postId ?? null,
+        contentSnippet: input.contentSnippet ?? null,
+        mediaKeys: Array.isArray(input.mediaKeys) ? input.mediaKeys : [],
+        likeCount: Number(input.likeCount ?? 0),
+        commentCount: Number(input.commentCount ?? 0),
 
-  // post
-  postId?: string | null;
-  contentSnippet?: string | null;
-  content?: string | null;
-  mediaKeys?: string[] | null; 
-  likeCount?: number | null;
-  commentCount?: number | null;
+        eventId: input.eventId ?? null,
+        title: input.title ?? null,
+        startsAtISO: input.startsAtISO ?? null,
+        locationLabel: input.locationLabel ?? null,
+        route: input.route ?? null,
+        metadata: input.metadata ?? null,
+      }
+    })
+  );
 
-  // event
-  eventId?: string | null;
-  title?: string | null;
-  startsAtISO?: string | null;
-
-  locationLabel?: string | null;
-
-  metadata?: Record<string, any> | null;
-};
+  return { activityId, activitySK: SK };
+}
 
 function safeString(v: any): string | null {
   const s = String(v ?? "").trim();
@@ -86,61 +94,7 @@ function fallbackRoute(input: PutClubActivityInput): string | null {
   return `/clubs/${clubId}`;
 }
 
-export async function putClubActivity(input: PutClubActivityInput) {
-  const activityId = nanoid();
-  const createdAt = safeString(input.createdAtISO) ?? new Date().toISOString();
-  const route = safeString(input.route) ?? fallbackRoute(input);
 
-  const item: any = {
-    PK: clubFeedPK(input.clubId),
-    SK: `ACT#${createdAt}#${activityId}`,
-
-    entityType: "clubActivity",
-    activityId,
-
-    clubId: input.clubId,
-    clubName: input.clubName ?? null,
-    clubImageKey: input.clubImageKey ?? null,
-
-    type: input.type,
-    createdAt, 
-
-    route,
-
-    actorUserId: input.actorUserId ?? null,
-    actorDisplayName: input.actorDisplayName ?? null,
-
-    // Prefer keys (client resolves)
-    actorAvatarKey: input.actorAvatarKey ?? null,
-
-    // Backward-compatible
-    actorAvatarUrl: input.actorAvatarUrl ?? null,
-
-    // post
-    postId: input.postId ?? null,
-    contentSnippet: safeSnippet(input.contentSnippet ?? input.content),
-    likeCount: Number(input.likeCount ?? 0),
-    commentCount: Number(input.commentCount ?? 0),
-    mediaKeys: safeKeys(input.mediaKeys),
-
-    // event
-    eventId: input.eventId ?? null,
-    title: input.title ?? null,
-    startsAtISO: input.startsAtISO ?? null,
-    locationLabel: locationToLabel(input.locationLabel),
-
-    metadata: input.metadata ?? null
-  };
-
-  await ddb.send(
-    new PutCommand({
-      TableName: process.env.CLUB_FEED_TABLE!,
-      Item: item
-    })
-  );
-
-  return { activityId, createdAt };
-}
 
 export async function putClubActivityLegacy(input: {
   clubId: string;

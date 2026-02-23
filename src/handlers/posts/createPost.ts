@@ -1,4 +1,4 @@
-import { PutCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { PutCommand, GetCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 
 import { ddb } from "../../db/dynamo";
@@ -165,8 +165,10 @@ export const handler = async (event: any) => {
     // Feed activity (best-effort)
     try {
       const content = String(body.content || "").trim();
-      const mediaKeys = Array.isArray(body.mediaKeys) ? body.mediaKeys : [];
-      await putClubActivity({
+
+      const mediaKeys = Array.isArray((body as any).mediaKeys) ? (body as any).mediaKeys : [];
+
+      const feedRes = await putClubActivity({
         clubId,
         clubName: club?.name ?? null,
         clubImageKey: club?.imageKey ?? null,
@@ -176,13 +178,25 @@ export const handler = async (event: any) => {
         actorDisplayName: user?.displayName ?? "Runner",
         actorAvatarKey: user?.avatarKey ?? null,
         postId,
-        contentSnippet: content,
+        contentSnippet: content.slice(0, 160),
         mediaKeys,
         likeCount: 0,
         commentCount: 0,
         route: `/clubs/${clubId}/post/${postId}`,
         metadata: { action: "post_created" }
       });
+
+      await ddb.send(
+        new UpdateCommand({
+          TableName: process.env.POSTS_TABLE!,
+          Key: { PK: postPK(clubId), SK: postSK(createdAt, postId) },
+          UpdateExpression: "SET feedActivityId = :aid, feedActivitySK = :ask",
+          ExpressionAttributeValues: {
+            ":aid": feedRes.activityId,
+            ":ask": feedRes.activitySK
+          }
+        })
+      );
     } catch (e) {
       console.error("club feed write failed (post):", e);
     }
