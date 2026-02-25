@@ -256,6 +256,13 @@ functions:
           path: /clubs/{clubId}
           method: GET
 
+  getClubPublic:
+    handler: src/handlers/clubs/getClubPublic.handler
+    events:
+      - httpApi:
+          path: /public/clubs/{clubId}
+          method: GET
+
   createClub:
     handler: src/handlers/clubs/createClub.handler
     events:
