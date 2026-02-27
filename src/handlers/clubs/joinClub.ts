@@ -1,4 +1,4 @@
-import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { json, errorJson, notFound, badRequest } from "../../middleware/http";
@@ -8,6 +8,7 @@ import {
   clubMembersSK,
   clubMembersGsiPK,
   clubMembersGsiSK,
+  clubMembersGsiPK as clubMembersGsiPk, 
   userPK
 } from "../../db/keys";
 import { nowISO } from "../../utils/now";
@@ -36,7 +37,7 @@ async function notifyAdminsNewMember(params: {
 
   const actor = {
     displayName: params.actorDisplayName ?? null,
-    email: params.actorEmail ?? null,
+    email: params.actorEmail ?? null
   };
   const label = actorLabel(actor);
   const clubName = params.clubName ?? "the club";
@@ -62,7 +63,10 @@ async function notifyAdminsNewMember(params: {
       push: { ...(n.push ?? {}), shouldSend: true }
     }))
   );
+}
 
+function isDeletingClub(club: any) {
+  return club?.deleteStatus === "pending_delete";
 }
 
 export const handler = async (event: any) => {
@@ -72,7 +76,6 @@ export const handler = async (event: any) => {
 
     const active = await requireActiveUser(event, authed.userId);
     if ((active as any).statusCode) return active;
-
 
     const clubId = event?.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
@@ -86,10 +89,14 @@ export const handler = async (event: any) => {
     const club = clubRes.Item as any;
     if (!club) return notFound("Club not found", event);
 
+    if (isDeletingClub(club)) {
+      return errorJson(409, "CLUB_DELETING", "This club is being deleted", event);
+    }
+
     const meRes = await ddb.send(
       new GetCommand({
         TableName: process.env.USERS_TABLE!,
-        Key: { PK: userPK(authed.userId) },
+        Key: { PK: userPK(authed.userId) }
       })
     );
     const me = meRes.Item as any | undefined;
@@ -100,7 +107,7 @@ export const handler = async (event: any) => {
     const inviteRes = await ddb.send(
       new GetCommand({
         TableName: process.env.CLUB_INVITES_TABLE!,
-        Key: { PK: invitePK(clubId), SK: inviteEmailSK(emailLower) },
+        Key: { PK: invitePK(clubId), SK: inviteEmailSK(emailLower) }
       })
     );
     const invite = inviteRes.Item as any | undefined;
@@ -108,7 +115,6 @@ export const handler = async (event: any) => {
 
     const now = nowISO();
 
-    // ---- denormalized member fields for club member search + profile list
     const displayName = me?.displayName ?? null;
     const displayNameLower = lower(displayName);
 
@@ -127,7 +133,6 @@ export const handler = async (event: any) => {
     const gsi1pk = clubMembersGsiPK(authed.userId); // USER#id
     const gsi1sk = clubMembersGsiSK(clubId);        // CLUB#id
 
-    // Club-scoped member search GSIs
     const gsi2pk = clubPK(clubId); // CLUB#clubId
     const gsi2sk = `NAME#${displayNameLower || "unknown"}#USER#${authed.userId}`;
 
@@ -137,9 +142,10 @@ export const handler = async (event: any) => {
     const gsi4pk = clubPK(clubId);
     const gsi4sk = `BIB#${bibNormalized || "none"}#USER#${authed.userId}`;
 
+    const memberKey = { PK: clubMembersPK(clubId), SK: clubMembersSK(authed.userId) };
+
     const makeMemberItem = (role: string) => ({
-      PK: clubMembersPK(clubId),
-      SK: clubMembersSK(authed.userId),
+      ...memberKey,
 
       clubId,
       userId: authed.userId,
@@ -169,10 +175,62 @@ export const handler = async (event: any) => {
 
       GSI4PK: gsi4pk,
       GSI4SK: gsi4sk,
-
-      GSI_ACTIVE_PK: clubPK(clubId),
-      GSI_ACTIVE_SK: `USER#${authed.userId}`,
     });
+
+    async function reactivateExistingMembership() {
+      await ddb.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: process.env.CLUB_MEMBERS_TABLE!,
+                Key: memberKey,
+                UpdateExpression: "SET #status = :active, joinedAt = :t REMOVE leftAt",
+                ExpressionAttributeNames: { "#status": "status" },
+                ExpressionAttributeValues: {
+                  ":active": "active",
+                  ":inactive": "inactive",
+                  ":t": now
+                },
+                ConditionExpression:
+                  "attribute_exists(PK) AND attribute_exists(SK) AND #status = :inactive"
+              }
+            },
+            {
+              Update: {
+                TableName: process.env.CLUBS_TABLE!,
+                Key: { PK: clubPK(clubId) },
+                UpdateExpression: "SET memberCount = if_not_exists(memberCount, :z) + :inc",
+                ExpressionAttributeValues: { ":z": 0, ":inc": 1 },
+                ConditionExpression: "attribute_exists(PK)"
+              }
+            }
+          ]
+        })
+      );
+    }
+
+    async function acceptInviteIfPending() {
+      if (!hasPendingInvite) return;
+      try {
+        await ddb.send(
+          new UpdateCommand({
+            TableName: process.env.CLUB_INVITES_TABLE!,
+            Key: { PK: invitePK(clubId), SK: inviteEmailSK(emailLower) },
+            UpdateExpression: "SET #status = :accepted, acceptedAt = :t",
+            ExpressionAttributeNames: { "#status": "status" },
+            ExpressionAttributeValues: {
+              ":accepted": "accepted",
+              ":pending": "pending",
+              ":t": now
+            },
+            ConditionExpression: "#status = :pending"
+          })
+        );
+      } catch (e: any) {
+        if (e?.name !== "ConditionalCheckFailedException") throw e;
+      }
+    }
 
     if (hasPendingInvite) {
       try {
@@ -183,8 +241,8 @@ export const handler = async (event: any) => {
                 Put: {
                   TableName: process.env.CLUB_MEMBERS_TABLE!,
                   Item: makeMemberItem(invite.role ?? "member"),
-                  ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
-                },
+                  ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+                }
               },
               {
                 Update: {
@@ -195,10 +253,10 @@ export const handler = async (event: any) => {
                   ExpressionAttributeValues: {
                     ":accepted": "accepted",
                     ":pending": "pending",
-                    ":t": now,
+                    ":t": now
                   },
-                  ConditionExpression: "#status = :pending",
-                },
+                  ConditionExpression: "#status = :pending"
+                }
               },
               {
                 Update: {
@@ -206,10 +264,10 @@ export const handler = async (event: any) => {
                   Key: { PK: clubPK(clubId) },
                   UpdateExpression: "SET memberCount = if_not_exists(memberCount, :z) + :inc",
                   ExpressionAttributeValues: { ":z": 0, ":inc": 1 },
-                  ConditionExpression: "attribute_exists(PK)",
-                },
-              },
-            ],
+                  ConditionExpression: "attribute_exists(PK)"
+                }
+              }
+            ]
           })
         );
 
@@ -219,10 +277,8 @@ export const handler = async (event: any) => {
             clubName,
             actorUserId: authed.userId,
             actorEmail: (authed as any).email ?? null,
-            actorDisplayName: displayName,
+            actorDisplayName: displayName
           });
-          console.log("JOIN write", { gsi4pk, gsi4sk, bibId, bibNormalized });
-
         } catch (nerr) {
           console.error("JOIN (invite) admin notifications failed:", nerr);
         }
@@ -230,32 +286,39 @@ export const handler = async (event: any) => {
         return json(200, { joined: true, acceptedInvite: true }, event);
       } catch (err: any) {
         if (err?.name === "TransactionCanceledException") {
-          // idempotent accept attempt
-          try {
-            await ddb.send(
-              new TransactWriteCommand({
-                TransactItems: [
-                  {
-                    Update: {
-                      TableName: process.env.CLUB_INVITES_TABLE!,
-                      Key: { PK: invitePK(clubId), SK: inviteEmailSK(emailLower) },
-                      UpdateExpression: "SET #status = :accepted, acceptedAt = :t",
-                      ExpressionAttributeNames: { "#status": "status" },
-                      ExpressionAttributeValues: {
-                        ":accepted": "accepted",
-                        ":pending": "pending",
-                        ":t": now,
-                      },
-                      ConditionExpression: "#status = :pending",
-                    },
-                  },
-                ],
-              })
-            );
-          } catch (err2: any) {
-            if (err2?.name !== "TransactionCanceledException") throw err2;
+          const existing = await ddb.send(
+            new GetCommand({
+              TableName: process.env.CLUB_MEMBERS_TABLE!,
+              Key: memberKey
+            })
+          );
+          const m = existing.Item as any;
+
+          if (m && (m.status ?? "active") === "inactive") {
+            await reactivateExistingMembership();
+            await acceptInviteIfPending();
+
+            try {
+              await notifyAdminsNewMember({
+                clubId,
+                clubName,
+                actorUserId: authed.userId,
+                actorEmail: (authed as any).email ?? null,
+                actorDisplayName: displayName
+              });
+            } catch (nerr) {
+              console.error("JOIN (reactivate+invite) admin notifications failed:", nerr);
+            }
+
+            return json(200, { joined: true, acceptedInvite: true, reactivated: true }, event);
           }
 
+          if (m && (m.status ?? "active") === "active") {
+            await acceptInviteIfPending();
+            return json(200, { joined: true, acceptedInvite: true, alreadyMember: true }, event);
+          }
+
+          await acceptInviteIfPending();
           return json(200, { joined: true, acceptedInvite: true, alreadyMember: true }, event);
         }
         throw err;
@@ -270,8 +333,8 @@ export const handler = async (event: any) => {
               Put: {
                 TableName: process.env.CLUB_MEMBERS_TABLE!,
                 Item: makeMemberItem("member"),
-                ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
-              },
+                ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+              }
             },
             {
               Update: {
@@ -279,10 +342,10 @@ export const handler = async (event: any) => {
                 Key: { PK: clubPK(clubId) },
                 UpdateExpression: "SET memberCount = if_not_exists(memberCount, :z) + :inc",
                 ExpressionAttributeValues: { ":z": 0, ":inc": 1 },
-                ConditionExpression: "attribute_exists(PK)",
-              },
-            },
-          ],
+                ConditionExpression: "attribute_exists(PK)"
+              }
+            }
+          ]
         })
       );
 
@@ -292,7 +355,7 @@ export const handler = async (event: any) => {
           clubName,
           actorUserId: authed.userId,
           actorEmail: (authed as any).email ?? null,
-          actorDisplayName: displayName,
+          actorDisplayName: displayName
         });
       } catch (nerr) {
         console.error("JOIN admin notifications failed:", nerr);
@@ -301,6 +364,32 @@ export const handler = async (event: any) => {
       return json(200, { joined: true }, event);
     } catch (err: any) {
       if (err?.name === "TransactionCanceledException") {
+        const existing = await ddb.send(
+          new GetCommand({
+            TableName: process.env.CLUB_MEMBERS_TABLE!,
+            Key: memberKey
+          })
+        );
+        const m = existing.Item as any;
+
+        if (m && (m.status ?? "active") === "inactive") {
+          await reactivateExistingMembership();
+
+          try {
+            await notifyAdminsNewMember({
+              clubId,
+              clubName,
+              actorUserId: authed.userId,
+              actorEmail: (authed as any).email ?? null,
+              actorDisplayName: displayName
+            });
+          } catch (nerr) {
+            console.error("JOIN (reactivate) admin notifications failed:", nerr);
+          }
+
+          return json(200, { joined: true, reactivated: true }, event);
+        }
+
         return json(200, { joined: true, alreadyMember: true }, event);
       }
       throw err;

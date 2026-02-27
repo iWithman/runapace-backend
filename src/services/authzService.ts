@@ -14,8 +14,15 @@ export const getMembership = async (clubId: string, userId: string) => {
   return res.Item as any | undefined;
 };
 
+function isActiveMembership(m: any | undefined) {
+  return !!m && ((m.status ?? "active") === "active");
+}
+
 export const getUserRole = async (clubId: string, userId: string): Promise<Role> => {
   const m = await getMembership(clubId, userId);
+
+  if (!isActiveMembership(m)) return "none";
+
   return (m?.role as Role) || "none";
 };
 
@@ -31,7 +38,6 @@ export const canModerateClub = (role: Role) =>
 
 export const canPost = (role: Role, member: boolean, allowMemberPosts: boolean) => {
   if (canManageClub(role) || role === "editor" || role === "moderator") return true;
-
   return member && role === "member" && allowMemberPosts;
 };
 

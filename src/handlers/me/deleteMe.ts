@@ -173,7 +173,7 @@ export const handler = async (event: any) => {
           Update: {
             TableName: process.env.CLUB_MEMBERS_TABLE!,
             Key: { PK: clubMembersPK(clubId), SK: clubMembersSK(authed.userId) },
-            UpdateExpression: "SET #status = :inactive, leftAt = :t",
+            UpdateExpression: "SET #status = :inactive, leftAt = :t REMOVE GSI_ACTIVE_PK, GSI_ACTIVE_SK",
             ExpressionAttributeNames: { "#status": "status" },
             ExpressionAttributeValues: { ":inactive": "inactive", ":t": now, ":active": "active" },
             ConditionExpression:

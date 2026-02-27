@@ -1,8 +1,4 @@
-import {
-  UpdateCommand,
-  QueryCommand,
-  TransactWriteCommand,
-} from "@aws-sdk/lib-dynamodb";
+import { UpdateCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import {
   clubMembersGsiPK,
@@ -21,14 +17,14 @@ import {
 } from "@aws-sdk/client-cognito-identity-provider";
 
 const cognito = new CognitoIdentityProviderClient({
-  region: process.env.AWS_REGION
+  region: process.env.AWS_REGION || "us-east-1"
 });
 
-async function enableCognitoUser(cognitoUsername: string) {
+async function enableCognitoUser(username: string) {
   await cognito.send(
     new AdminEnableUserCommand({
       UserPoolId: process.env.COGNITO_USER_POOL_ID!,
-      Username: cognitoUsername
+      Username: username
     })
   );
 }
@@ -100,26 +96,24 @@ export const handler = async (event: any) => {
           ":active": "active",
           ":t": now
         },
-        ConditionExpression:
-          "attribute_exists(PK) AND attribute_exists(purgeAt) AND purgeAt > :t"
+        ConditionExpression: "attribute_exists(PK) AND attribute_exists(purgeAt) AND purgeAt > :t",
       })
     );
 
     const cognitoUsername =
       (authed as any).cognitoUsername || (authed as any).username || (authed as any).sub;
-    if ((authed as any).cognitoUsername) {
+
+    if (cognitoUsername) {
       try {
-        await enableCognitoUser((authed as any).cognitoUsername);
+        await enableCognitoUser(String(cognitoUsername));
       } catch (e) {
         console.warn("restoreMe: cognito enable failed", { e });
       }
     } else {
-      console.warn("restoreMe: missing authed.cognitoUsername; skipping enable");
+      console.warn("restoreMe: missing cognito username; skipping enable");
     }
 
-    const inactiveMemberships = memberships.filter(
-      (m) => (m.status ?? "active") !== "active"
-    );
+    const inactiveMemberships = memberships.filter((m) => (m.status ?? "active") === "inactive");
 
     const MAX_CLUBS_PER_TX = 12;
 
@@ -135,7 +129,13 @@ export const handler = async (event: any) => {
             Update: {
               TableName: process.env.CLUB_MEMBERS_TABLE!,
               Key: { PK: clubMembersPK(clubId), SK: clubMembersSK(authed.userId) },
-              UpdateExpression: "SET #status = :active, #updatedAt = :t REMOVE #leftAt",
+              UpdateExpression: `
+                SET #status = :active,
+                    #updatedAt = :t,
+                    GSI_ACTIVE_PK = :apk,
+                    GSI_ACTIVE_SK = :ask
+                REMOVE #leftAt
+              `,
               ExpressionAttributeNames: {
                 "#status": "status",
                 "#updatedAt": "updatedAt",
@@ -144,7 +144,9 @@ export const handler = async (event: any) => {
               ExpressionAttributeValues: {
                 ":active": "active",
                 ":inactive": "inactive",
-                ":t": now
+                ":t": now,
+                ":apk": clubPK(clubId),
+                ":ask": `USER#${authed.userId}`
               },
               ConditionExpression:
                 "attribute_exists(PK) AND attribute_exists(SK) AND #status = :inactive"
@@ -167,7 +169,6 @@ export const handler = async (event: any) => {
       try {
         await ddb.send(new TransactWriteCommand({ TransactItems }));
       } catch (e) {
-        // Don't block restore; log for follow-up
         console.error("restoreMe: reactivate memberships tx failed", {
           userId: authed.userId,
           e

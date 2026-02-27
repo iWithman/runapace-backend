@@ -295,6 +295,27 @@ functions:
           method: POST
           authorizer: cognitoJwt
 
+  deleteClub:
+    handler: src/handlers/clubs/deleteClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/delete
+          method: POST
+          authorizer: cognitoJwt
+
+  restoreClub:
+    handler: src/handlers/clubs/restoreClub.handler
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/restore
+          method: POST
+          authorizer: cognitoJwt
+
+  purgeDeletedClubs:
+    handler: src/handlers/clubs/purgeDeletedClubs.handler
+    events:
+      - schedule: rate(6 hours) # or daily
+
   homeGet:
     handler: src/handlers/home/getHome.handler
     events:
