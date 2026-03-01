@@ -1,5 +1,5 @@
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { forbidden, json, notFound, badRequest } from "../../middleware/http";
+import { badRequest, forbidden, json, notFound } from "../../middleware/http";
 import { nowISO } from "../../utils/now";
 import { requireAuth } from "../../middleware/requireAuth";
 import { userPK } from "../../db/keys";

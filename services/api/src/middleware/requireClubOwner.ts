@@ -1,7 +1,7 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../db/dynamo";
 import { clubPK } from "../db/keys";
-import { forbidden, notFound } from "../middleware/http";
+import { forbidden, notFound } from "./http";
 
 export async function getClubById(clubId: string) {
   const res = await ddb.send(

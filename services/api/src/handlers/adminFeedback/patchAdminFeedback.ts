@@ -1,5 +1,4 @@
 import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-
 import { ddb } from "../../db/dynamo";
 import { badRequest, forbidden, json, notFound, unauthorized } from "../../middleware/http";
 import { getUserId, isAdmin } from "../../lib/auth";

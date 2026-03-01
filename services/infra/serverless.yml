@@ -1,0 +1,816 @@
+org: withman
+app: runapace
+service: runapace-infra
+
+custom:
+  ssmPrefix: runapace
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  profile: runapace
+  stage: ${opt:stage, 'dev'}
+  stackName: ${self:service}-${sls:stage}
+
+  environment:
+    STAGE: ${self:provider.stage}
+    MY_FRONTEND_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/frontend_url, "http://localhost:3002"}
+
+    # IMPORTANT: keep the SAME naming scheme you had before
+    USERS_TABLE: ${self:custom.ssmPrefix}-Users-${self:provider.stage}
+    CLUBS_TABLE: ${self:custom.ssmPrefix}-Clubs-${self:provider.stage}
+    CLUB_MEMBERS_TABLE: ${self:custom.ssmPrefix}-ClubMembers-${self:provider.stage}
+    CLUB_INVITES_TABLE: ${self:custom.ssmPrefix}-ClubInvites-${self:provider.stage}
+    POSTS_TABLE: ${self:custom.ssmPrefix}-Posts-${self:provider.stage}
+    POST_LIKES_TABLE: ${self:custom.ssmPrefix}-PostLikes-${self:provider.stage}
+    COMMENTS_TABLE: ${self:custom.ssmPrefix}-Comments-${self:provider.stage}
+    EVENTS_TABLE: ${self:custom.ssmPrefix}-Events-${self:provider.stage}
+    EVENT_RSVPS_TABLE: ${self:custom.ssmPrefix}-EventRsvps-${self:provider.stage}
+    SAVED_CLUBS_TABLE: ${self:custom.ssmPrefix}-SavedClubs-${self:provider.stage}
+    COUNTERS_TABLE: ${self:custom.ssmPrefix}-Counters-${self:provider.stage}
+    CLUB_FEED_TABLE: ${self:custom.ssmPrefix}-ClubFeed-${self:provider.stage}
+    UPLOAD_BUCKET: ${self:custom.ssmPrefix}-uploads-${self:provider.stage}
+
+    NOTIFICATIONS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-notifications
+    FEEDBACK_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-feedback
+    CLUB_ANALYTICS_DAILY_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-analytics-daily
+    CLUB_USER_ACTIVITY_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-user-activity
+    EVENT_ATTENDANCE_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-event-attendance
+    EVENT_CHECKINS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-event-checkins
+    CLUB_BILLING_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-billing
+
+resources:
+  Resources:
+    CognitoUserPool:
+      Type: AWS::Cognito::UserPool
+      Properties:
+        UserPoolName: ${self:custom.ssmPrefix}-${self:provider.stage}-userpool
+        UsernameAttributes:
+          - email
+          - phone_number
+        AutoVerifiedAttributes:
+          - email
+        Policies:
+          PasswordPolicy:
+            MinimumLength: 8
+            RequireLowercase: true
+            RequireUppercase: true
+            RequireNumbers: true
+            RequireSymbols: false
+        MfaConfiguration: "OFF"
+        Schema:
+          - Name: email
+            AttributeDataType: String
+            Mutable: true
+            Required: false
+          - Name: phone_number
+            AttributeDataType: String
+            Mutable: true
+            Required: false
+          - Name: role
+            AttributeDataType: String
+            Mutable: true
+            Required: false
+
+    CognitoUserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: ${self:custom.ssmPrefix}-${self:provider.stage}-appclient
+        UserPoolId: !Ref CognitoUserPool
+        GenerateSecret: false
+        ExplicitAuthFlows:
+          - ALLOW_USER_SRP_AUTH
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+        PreventUserExistenceErrors: ENABLED
+
+    CognitoDashboardUserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: ${self:custom.ssmPrefix}-${self:provider.stage}-dashboard-appclient
+        UserPoolId: !Ref CognitoUserPool
+        GenerateSecret: false
+        ExplicitAuthFlows:
+          - ALLOW_USER_SRP_AUTH
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+        PreventUserExistenceErrors: ENABLED
+
+    CognitoAdminsGroup:
+      Type: AWS::Cognito::UserPoolGroup
+      Properties:
+        GroupName: admins
+        Description: Platform administrators
+        UserPoolId: !Ref CognitoUserPool
+        Precedence: 1
+
+    #
+    # existing resources below (unchanged)
+    #
+    # UploadBucket:
+    #   Type: AWS::S3::Bucket
+    #   DeletionPolicy: Retain
+    #   UpdateReplacePolicy: Retain
+    #   Properties:
+    #     BucketName: ${self:provider.environment.UPLOAD_BUCKET}
+    #     PublicAccessBlockConfiguration:
+    #       BlockPublicAcls: true
+    #       BlockPublicPolicy: true
+    #       IgnorePublicAcls: true
+    #       RestrictPublicBuckets: true
+    #     CorsConfiguration:
+    #       CorsRules:
+    #         - AllowedOrigins:
+    #             - "http://localhost:3000"
+    #             - "http://localhost:19006"
+    #             - "http://localhost:8081"
+    #             - ${self:provider.environment.MY_FRONTEND_URL}
+    #           AllowedMethods:
+    #             - GET
+    #             - HEAD
+    #             - PUT
+    #           AllowedHeaders:
+    #             - "*"
+    #           ExposedHeaders:
+    #             - ETag
+    #           MaxAge: 3000
+
+    UsersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.USERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+          - AttributeName: GSI2PK
+            AttributeType: S
+          - AttributeName: GSI2SK
+            AttributeType: S
+          - AttributeName: GSI3PK
+            AttributeType: S
+          - AttributeName: GSI3SK
+            AttributeType: S
+          - AttributeName: GSI4PK
+            AttributeType: S
+          - AttributeName: GSI4SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI2
+            KeySchema:
+              - AttributeName: GSI2PK
+                KeyType: HASH
+              - AttributeName: GSI2SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI3
+            KeySchema:
+              - AttributeName: GSI3PK
+                KeyType: HASH
+              - AttributeName: GSI3SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI4
+            KeySchema:
+              - AttributeName: GSI4PK
+                KeyType: HASH
+              - AttributeName: GSI4SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    ClubsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUBS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+          - AttributeName: GSI_OWNER_PK
+            AttributeType: S
+          - AttributeName: GSI_OWNER_SK
+            AttributeType: S
+          - AttributeName: GSI_GEO_PK
+            AttributeType: S
+          - AttributeName: GSI_GEO_SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI_OWNER
+            KeySchema:
+              - AttributeName: GSI_OWNER_PK
+                KeyType: HASH
+              - AttributeName: GSI_OWNER_SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI_GEO
+            KeySchema:
+              - AttributeName: GSI_GEO_PK
+                KeyType: HASH
+              - AttributeName: GSI_GEO_SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    ClubMembersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+          - AttributeName: GSI2PK
+            AttributeType: S
+          - AttributeName: GSI2SK
+            AttributeType: S
+          - AttributeName: GSI3PK
+            AttributeType: S
+          - AttributeName: GSI3SK
+            AttributeType: S
+          - AttributeName: GSI4PK
+            AttributeType: S
+          - AttributeName: GSI4SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI2
+            KeySchema:
+              - AttributeName: GSI2PK
+                KeyType: HASH
+              - AttributeName: GSI2SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI3
+            KeySchema:
+              - AttributeName: GSI3PK
+                KeyType: HASH
+              - AttributeName: GSI3SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI4
+            KeySchema:
+              - AttributeName: GSI4PK
+                KeyType: HASH
+              - AttributeName: GSI4SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    ClubInvitesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_INVITES_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+        TimeToLiveSpecification:
+          AttributeName: expiresAt
+          Enabled: true
+
+    ClubFeedTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_FEED_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    PostsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.POSTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    PostLikesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.POST_LIKES_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    CommentsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.COMMENTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    EventsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENTS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    EventRsvpsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENT_RSVPS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+          - AttributeName: GSI2PK
+            AttributeType: S
+          - AttributeName: GSI2SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI2
+            KeySchema:
+              - AttributeName: GSI2PK
+                KeyType: HASH
+              - AttributeName: GSI2SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    SavedClubsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.SAVED_CLUBS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    CountersTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.COUNTERS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+
+    FeedbackTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.FEEDBACK_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+          - AttributeName: GSI2PK
+            AttributeType: S
+          - AttributeName: GSI2SK
+            AttributeType: S
+          - AttributeName: GSI3PK
+            AttributeType: S
+          - AttributeName: GSI3SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1_USER
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI2_STATUS
+            KeySchema:
+              - AttributeName: GSI2PK
+                KeyType: HASH
+              - AttributeName: GSI2SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+          - IndexName: GSI3_FEEDBACKID
+            KeySchema:
+              - AttributeName: GSI3PK
+                KeyType: HASH
+              - AttributeName: GSI3SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    NotificationsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.NOTIFICATIONS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        TimeToLiveSpecification:
+          AttributeName: ttl
+          Enabled: true
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    ClubAnalyticsDailyTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_ANALYTICS_DAILY_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    ClubUserActivityTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_USER_ACTIVITY_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    EventAttendanceTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENT_ATTENDANCE_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+
+    EventCheckinsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.EVENT_CHECKINS_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+    ClubBillingTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_BILLING_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection: { ProjectionType: ALL }
+
+  Outputs:
+    CognitoUserPoolId:
+      Value: !Ref CognitoUserPool
+      Export:
+        Name: runapace-infra-${self:provider.stage}-CognitoUserPoolId
+
+    CognitoUserPoolClientId:
+      Value: !Ref CognitoUserPoolClient
+      Export:
+        Name: runapace-infra-${self:provider.stage}-CognitoUserPoolClientId
+
+    CognitoDashboardUserPoolClientId:
+      Value: !Ref CognitoDashboardUserPoolClient
+      Export:
+        Name: runapace-infra-${self:provider.stage}-CognitoDashboardUserPoolClientId
+
+    UploadBucketName:
+      Value: ${self:provider.environment.UPLOAD_BUCKET}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-UploadBucketName
+
+    UsersTableName:
+      Value: ${self:provider.environment.USERS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-UsersTableName
+
+    ClubsTableName:
+      Value: ${self:provider.environment.CLUBS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubsTableName
+
+    ClubMembersTableName:
+      Value: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubMembersTableName
+
+    ClubInvitesTableName:
+      Value: ${self:provider.environment.CLUB_INVITES_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubInvitesTableName
+
+    ClubFeedTableName:
+      Value: ${self:provider.environment.CLUB_FEED_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubFeedTableName
+
+    PostsTableName:
+      Value: ${self:provider.environment.POSTS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-PostsTableName
+
+    PostLikesTableName:
+      Value: ${self:provider.environment.POST_LIKES_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-PostLikesTableName
+
+    CommentsTableName:
+      Value: ${self:provider.environment.COMMENTS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-CommentsTableName
+
+    EventsTableName:
+      Value: ${self:provider.environment.EVENTS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-EventsTableName
+
+    EventRsvpsTableName:
+      Value: ${self:provider.environment.EVENT_RSVPS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-EventRsvpsTableName
+
+    SavedClubsTableName:
+      Value: ${self:provider.environment.SAVED_CLUBS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-SavedClubsTableName
+
+    CountersTableName:
+      Value: ${self:provider.environment.COUNTERS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-CountersTableName
+
+    FeedbackTableName:
+      Value: ${self:provider.environment.FEEDBACK_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-FeedbackTableName
+
+    NotificationsTableName:
+      Value: ${self:provider.environment.NOTIFICATIONS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-NotificationsTableName
+
+    ClubAnalyticsDailyTableName:
+      Value: ${self:provider.environment.CLUB_ANALYTICS_DAILY_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubAnalyticsDailyTableName
+
+    ClubUserActivityTableName:
+      Value: ${self:provider.environment.CLUB_USER_ACTIVITY_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubUserActivityTableName
+
+    EventAttendanceTableName:
+      Value: ${self:provider.environment.EVENT_ATTENDANCE_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-EventAttendanceTableName
+
+    EventCheckinsTableName:
+      Value: ${self:provider.environment.EVENT_CHECKINS_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-EventCheckinsTableName
+
+    ClubBillingTableName:
+      Value: ${self:provider.environment.CLUB_BILLING_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubBillingTableName

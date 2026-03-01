@@ -1,3 +1,6 @@
 .vscode/
 .serverless/
 .expo/
+node_modules/
+.env
+.aws/

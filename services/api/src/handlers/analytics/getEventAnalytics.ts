@@ -8,7 +8,7 @@ import { lookupEventById } from "../../services/eventLookup";
 import { attendancePK } from "../../db/keys";
 
 export const handler = async (event: any) => {
-  try {
+  try 
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
 

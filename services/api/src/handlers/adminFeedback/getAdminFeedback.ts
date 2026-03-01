@@ -1,8 +1,6 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-
 import { ddb } from "../../db/dynamo";
 import { badRequest, forbidden, json, notFound, unauthorized } from "../../middleware/http";
-import { getUserId, isAdmin } from "../../lib/auth";
 
 const TABLE = process.env.FEEDBACK_TABLE!;
 const GSI_ID = process.env.FEEDBACK_GSI_ID || "GSI3_FEEDBACKID";

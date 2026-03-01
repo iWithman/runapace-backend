@@ -1,0 +1,33 @@
+{
+  "name": "runapace-api",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.987.0",
+    "@aws-sdk/client-dynamodb": "^3.954.0",
+    "@aws-sdk/client-s3": "^3.954.0",
+    "@aws-sdk/lib-dynamodb": "^3.954.0",
+    "@aws-sdk/s3-request-presigner": "^3.954.0",
+    "nanoid": "^5.1.6",
+    "react-native-purchases": "^9.7.1",
+    "zod": "^4.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.3",
+    "esbuild": "^0.27.3",
+    "serverless": "^4.29.0",
+    "serverless-esbuild": "^1.57.0",
+    "serverless-offline": "^14.4.0",
+    "serverless-plugin-split-stacks": "^1.14.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  }
+}

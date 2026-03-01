@@ -1,13 +1,13 @@
 // functions/billing/restoreSubscription.ts
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../src/db/dynamo";
-import { requireAuth } from "../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../src/middleware/requireActiveUser";
-import { errorJson, forbidden, json, notFound } from "../../src/middleware/http";
-import { clubPK } from "../../src/db/keys";
+import { ddb } from "../db/dynamo";
+import { requireAuth } from "../middleware/requireAuth";
+import { requireActiveUser } from "../middleware/requireActiveUser";
+import { errorJson, forbidden, json, notFound } from "../middleware/http";
+import { clubPK } from "../db/keys";
 
-import { syncOwnerPlanFromRevenueCat } from "../../src/billing/ownerPlanSync";
-import { setSubscriptionState } from "../../src/billing/subscriptionRepo";
+import { syncOwnerPlanFromRevenueCat } from "./ownerPlanSync";
+import { setSubscriptionState } from "./subscriptionRepo";
 
 export const handler = async (event: any) => {
   try {

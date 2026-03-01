@@ -2,8 +2,7 @@ import { QueryCommand, UpdateCommand, BatchGetCommand } from "@aws-sdk/lib-dynam
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { forbidden, json, errorJson } from "../../middleware/http";
-import { userPK } from "../../db/keys";
+import { errorJson, forbidden, json } from "../../middleware/http";
 
 // You can tighten this later (owner/admin checks, env flag, etc.)
 function isAdminEmail(email?: string | null) {

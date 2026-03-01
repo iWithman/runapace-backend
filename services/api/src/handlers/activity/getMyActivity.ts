@@ -2,7 +2,7 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { json, errorJson } from "../../middleware/http";
+import { errorJson, json } from "../../middleware/http";
 
 const PAD_WIDTH = 11;
 const padEpoch = (epochSeconds: number) =>
