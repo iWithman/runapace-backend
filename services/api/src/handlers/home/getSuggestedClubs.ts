@@ -4,6 +4,19 @@ import { geoPrefixesCoveringRadius, haversineMiles, toClubCardDTO } from "../../
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 
+type ClubStatus = "active" | "inactive";
+
+function isDiscoverableClub(it: any) {
+  const status: ClubStatus = (it?.status ?? "active") as ClubStatus;
+  const deleteStatus = String(it?.deleteStatus ?? "").trim();
+  const visibility = String(it?.visibility ?? "public").trim();
+  if (status !== "active") return false;
+  if (deleteStatus === "pending_delete") return false;
+  if (visibility !== "public") return false;
+
+  return true;
+}
+
 export async function getSuggestedClubs(params: {
   lat: number | null;
   lng: number | null;
@@ -30,6 +43,9 @@ export async function getSuggestedClubs(params: {
           ExpressionAttributeValues: { ":pk": pk },
           Limit: 25,
           ScanIndexForward: false,
+          ProjectionExpression:
+            "PK, clubId, #name, homeCity, city, about, imageKey, memberCount, allowMemberPosts, visibility, #status, deleteStatus, purgeAt, lat, lng, createdAt, updatedAt",
+          ExpressionAttributeNames: { "#name": "name", "#status": "status" }
         })
       );
       return resp.Items || [];
@@ -43,6 +59,9 @@ export async function getSuggestedClubs(params: {
     const clubId = it.clubId || (it.PK ? String(it.PK).replace("CLUB#", "") : null);
     if (!clubId) continue;
     if (exclude.has(clubId)) continue;
+
+    if (!isDiscoverableClub(it)) continue;
+
     if (!map.has(clubId)) map.set(clubId, it);
   }
 
@@ -63,7 +82,7 @@ export async function getSuggestedClubs(params: {
     .slice(0, limit)
     .map((x) => ({
       ...toClubCardDTO(x.it),
-      distanceMiles: Math.round(x.miles * 10) / 10,
+      distanceMiles: Math.round(x.miles * 10) / 10
     }));
 
   return filtered;

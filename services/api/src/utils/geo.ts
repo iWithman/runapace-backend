@@ -143,6 +143,10 @@ export const toClubCardDTO = (item: any) => ({
   memberCount: item.memberCount ?? 0,
   allowMemberPosts: !!item.allowMemberPosts,
   visibility: (item.visibility ?? "public") as "public" | "private",
+  status: item.status ?? "active",
+  deleteStatus: item.deleteStatus ?? null,
+  deletedAt: item.deletedAt ?? null,
+  purgeAt: item.purgeAt ?? null,
   createdAt: item.createdAt,
   updatedAt: item.updatedAt
 });

@@ -1,8 +1,8 @@
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { clubPK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson, notFound, forbidden } from "../../middleware/http";
+import { json, errorJson, forbidden } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { getUserRole } from "../../services/authzService";
 import { nowISO } from "../../utils/now";
@@ -23,42 +23,34 @@ export const handler = async (event: any) => {
 
     const now = nowISO();
 
-    // Load club for previous visibility
-    const clubRes = await ddb.send(
-      new GetCommand({
-        TableName: process.env.CLUBS_TABLE!,
-        Key: { PK: clubPK(clubId) },
-      })
-    );
-    const club = clubRes.Item as any;
-    if (!club) return notFound("Club not found", event);
-
-    const prevVis = club.visibilityBeforeDelete ?? "public";
-
     await ddb.send(
       new UpdateCommand({
         TableName: process.env.CLUBS_TABLE!,
         Key: { PK: clubPK(clubId) },
         UpdateExpression: `
           SET
-            updatedAt = :t,
-            visibility = :vis
+            #status = :active,
+            updatedAt = :t
           REMOVE
-            deleteStatus, deletedAt, purgeAt, visibilityBeforeDelete
+            deleteStatus, deletedAt, purgeAt
         `,
+        ExpressionAttributeNames: { "#status": "status" },
         ExpressionAttributeValues: {
-          ":t": now,
-          ":vis": prevVis,
+          ":active": "active",
+          ":t": now
         },
-        // only restore if still pending and not yet past purgeAt
         ConditionExpression:
-          "attribute_exists(PK) AND attribute_exists(purgeAt) AND purgeAt > :t",
+          "attribute_exists(PK) AND attribute_exists(purgeAt) AND purgeAt > :t"
       })
     );
 
     return json(200, { ok: true, clubId }, event);
   } catch (e: any) {
     console.error("restoreClub error", e);
+
+    if (e?.name === "ConditionalCheckFailedException") {
+      return errorJson(409, "RESTORE_NOT_ALLOWED", "Restore window expired or club not pending deletion", event);
+    }
     return errorJson(500, "INTERNAL_ERROR", "Failed to restore club", event);
   }
 };

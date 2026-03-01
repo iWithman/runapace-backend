@@ -12,6 +12,9 @@ function addDaysISO(iso: string, days: number) {
   return new Date(ms).toISOString();
 }
 
+type ClubStatus = "active" | "inactive";
+type DeleteStatus = "pending_delete" | "none";
+
 export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
@@ -26,20 +29,36 @@ export const handler = async (event: any) => {
     const role = await getUserRole(clubId, authed.userId);
     if (role !== "owner") return forbidden("Owners only", event);
 
-    // Ensure club exists
     const clubRes = await ddb.send(
       new GetCommand({
         TableName: process.env.CLUBS_TABLE!,
         Key: { PK: clubPK(clubId) },
+        ProjectionExpression: "PK, clubId, #status, deleteStatus, purgeAt",
+        ExpressionAttributeNames: { "#status": "status" }
       })
     );
     const club = clubRes.Item as any;
     if (!club) return notFound("Club not found", event);
 
     const now = nowISO();
-    const purgeAt = addDaysISO(now, 30);
+    const purgeAtNew = addDaysISO(now, 30);
 
-    const prevVisibility = club.visibility ?? "public";
+    const status: ClubStatus = (club.status ?? "active") as ClubStatus;
+    const deleteStatus: DeleteStatus =
+      (club.deleteStatus ?? "none") as DeleteStatus;
+
+    if (deleteStatus === "pending_delete" || status === "inactive") {
+      return json(
+        200,
+        {
+          ok: true,
+          clubId,
+          purgeAt: club.purgeAt ?? purgeAtNew,
+          alreadyDeleted: true
+        },
+        event
+      );
+    }
 
     await ddb.send(
       new UpdateCommand({
@@ -47,26 +66,25 @@ export const handler = async (event: any) => {
         Key: { PK: clubPK(clubId) },
         UpdateExpression: `
           SET
+            #status = :inactive,
             deleteStatus = :pending,
             deletedAt = :t,
             purgeAt = :purgeAt,
-            updatedAt = :t,
-            visibility = :private,
-            visibilityBeforeDelete = if_not_exists(visibilityBeforeDelete, :prevVis)
+            updatedAt = :t
         `,
+        ExpressionAttributeNames: { "#status": "status" },
         ExpressionAttributeValues: {
+          ":inactive": "inactive",
           ":pending": "pending_delete",
           ":t": now,
-          ":purgeAt": purgeAt,
-          ":private": "private",
-          ":prevVis": prevVisibility,
+          ":purgeAt": purgeAtNew
         },
         ConditionExpression:
-          "attribute_exists(PK) AND (attribute_not_exists(deleteStatus) OR deleteStatus <> :pending)",
+          "attribute_exists(PK) AND (attribute_not_exists(deleteStatus) OR deleteStatus <> :pending)"
       })
     );
 
-    return json(200, { ok: true, clubId, purgeAt }, event);
+    return json(200, { ok: true, clubId, purgeAt: purgeAtNew }, event);
   } catch (e: any) {
     console.error("deleteClub error", e);
     return errorJson(500, "INTERNAL_ERROR", "Failed to delete club", event);

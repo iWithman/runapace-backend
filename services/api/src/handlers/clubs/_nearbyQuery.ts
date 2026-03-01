@@ -2,6 +2,8 @@ import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { geoPrefixesCoveringRadius, haversineMiles } from "../../utils/geo";
 
+type ClubStatus = "active" | "inactive";
+
 type ClubCard = {
   clubId: string;
   ownerUserId?: string;
@@ -18,10 +20,15 @@ type ClubCard = {
   lng: number | null;
   createdAt?: string;
   updatedAt?: string;
+
+  status?: ClubStatus;
+  deleteStatus?: string | null;
+  purgeAt?: string | null;
+
   distanceMiles: number;
 };
 
-const toClubCard = (item: any) => ({
+const toClubCard = (item: any): Omit<ClubCard, "distanceMiles"> => ({
   clubId: item.clubId,
   ownerUserId: item.ownerUserId,
   name: item.name,
@@ -36,8 +43,24 @@ const toClubCard = (item: any) => ({
   lat: typeof item.lat === "number" ? item.lat : null,
   lng: typeof item.lng === "number" ? item.lng : null,
   createdAt: item.createdAt,
-  updatedAt: item.updatedAt
+  updatedAt: item.updatedAt,
+  status: (item.status ?? "active") as ClubStatus,
+  deleteStatus: item.deleteStatus ?? null,
+  purgeAt: item.purgeAt ?? null
 });
+
+function isDiscoverableForNearby(item: any) {
+  const status = String(item?.status ?? "active");
+  const deleteStatus = String(item?.deleteStatus ?? "");
+  const visibility = String(item?.visibility ?? "public");
+
+  if (status !== "active") return false;
+  if (deleteStatus === "pending_delete") return false;
+
+  if (visibility !== "public") return false;
+
+  return true;
+}
 
 export async function queryNearbyClubs(params: {
   lat: number;
@@ -45,7 +68,7 @@ export async function queryNearbyClubs(params: {
   radiusMiles: number;
   limit: number;
   excludeClubIds?: Set<string>;
-}) : Promise<ClubCard[]> {
+}): Promise<ClubCard[]> {
   const { lat, lng } = params;
   const radiusMiles = Math.min(Math.max(params.radiusMiles, 1), 200);
   const limit = Math.min(Math.max(params.limit, 1), 100);
@@ -63,7 +86,10 @@ export async function queryNearbyClubs(params: {
         IndexName: "GSI_GEO",
         KeyConditionExpression: "GSI_GEO_PK = :pk",
         ExpressionAttributeValues: { ":pk": pk },
-        Limit: 200
+        Limit: 200,
+        ProjectionExpression:
+          "clubId, ownerUserId, #name, homeCity, city, about, imageKey, imageUrl, memberCount, allowMemberPosts, visibility, #status, deleteStatus, purgeAt, meetupLocation, lat, lng, createdAt, updatedAt",
+        ExpressionAttributeNames: { "#name": "name", "#status": "status" }
       })
     );
 
@@ -72,6 +98,7 @@ export async function queryNearbyClubs(params: {
       if (!clubId) continue;
       if (exclude.has(clubId)) continue;
       if (seen.has(clubId)) continue;
+      if (!isDiscoverableForNearby(item)) continue;
       seen.add(clubId);
       candidates.push(item);
     }

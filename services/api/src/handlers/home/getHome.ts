@@ -522,9 +522,12 @@ export const handler = async (event: any) => {
         KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :sk)",
         ExpressionAttributeValues: {
           ":pk": clubMembersGsiPK(authed.userId),
-          ":sk": "CLUB#"
+          ":sk": "CLUB#",
+          ":active": "active"
         },
-        ProjectionExpression: "clubId, clubName, GSI1SK",
+        ExpressionAttributeNames: { "#status": "status" },
+        FilterExpression: "attribute_not_exists(#status) OR #status = :active",
+        ProjectionExpression: "clubId, clubName, GSI1SK, #status",
         Limit: 50
       })
     );
@@ -670,6 +673,14 @@ export const handler = async (event: any) => {
     ];
 
     const clubsById = await batchGetClubsById(clubsToHydrate);
+    
+    for (const [id, club] of clubsById.entries()) {
+      const status = club?.status ?? "active";
+      const ds = club?.deleteStatus ?? null;
+      if (status !== "active" || ds === "pending_delete") {
+        clubsById.delete(id);
+      }
+    }
 
     const actorIds = rawItems
       .map((x: any) => x.actorUserId || x.userId || null)
