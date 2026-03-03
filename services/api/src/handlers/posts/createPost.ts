@@ -141,9 +141,9 @@ export const handler = async (event: any) => {
       clubId,
       postId,
 
-      authorUserId: authed.userId,
-      authorDisplayName: user?.displayName ?? "Runner",
-      authorAvatarUrl: null,
+      userId: authed.userId,
+      displayName: user?.displayName ?? "Runner",
+      avatarKey: user?.avatarKey ?? null,
 
       content: body.content,
       mediaUrls: body.mediaUrls ?? [],

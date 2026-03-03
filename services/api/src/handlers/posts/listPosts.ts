@@ -65,9 +65,9 @@ export const handler = async (event: any) => {
       mediaUrls: p.mediaUrls ?? [],
       createdAt: p.createdAt,
       author: {
-        id: p.authorUserId,
-        name: p.authorDisplayName ?? null,
-        avatarUrl: p.authorAvatarUrl ?? null,
+        userId: p.userId,
+        displayName: p.displayName ?? null,
+        avatarKey: p.avatarKey ?? null
       },
       likeCount: p.likeCount ?? 0,
       commentCount: p.commentCount ?? 0,

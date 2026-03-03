@@ -15,18 +15,22 @@ export const handler = async (event: any) => {
     const postId = event.pathParameters?.postId as string;
     if (!postId) return errorJson(400, "BAD_REQUEST", "Missing postId", event);
 
-    const post = await lookupPostById(postId);
-    if (!post) return notFound("Post not found", event);
-
-    console.log("GET_POST likedByMe check", {
-      postId,
-      authedUserId: authed.userId,
-    });
-
+    const currentPost = await lookupPostById(postId);
+    if (!currentPost) return notFound("Post not found", event);
 
     const likedByMe = await hasUserLikedPost(postId, authed.userId);
 
-    return json(200, { ok: true, post: { ...post, likedByMe } }, event);
+    const post = { 
+      ...currentPost, 
+      likedByMe,
+      author: {
+        userId: currentPost.authorUserId ?? currentPost.userId ?? null,
+        displayName: currentPost.displayName ?? currentPost.authorDisplayName ?? null,
+        avatarKey: currentPost.avatarKey ?? currentPost.authorAvatarKey ?? null
+      }
+    } 
+
+    return json(200, { ok: true, post }, event);
   } catch (e) {
     console.error("getPostById failed:", e);
     return errorJson(500, "INTERNAL_ERROR", "Failed to get post", event);
