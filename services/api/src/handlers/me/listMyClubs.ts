@@ -83,6 +83,10 @@ export const handler = async (event: any) => {
           homeCity: club.homeCity ?? club.city ?? null,
           imageUrl: club.imageUrl ?? null,
           imageKey: club.imageKey ?? null,
+          status: club.status ?? "active",
+          deleteStatus: club.deleteStatus ?? null,
+          deletedAt: club.deletedAt ?? null,
+          purgeAt: club.purgeAt ?? null,
           memberCount: club.memberCount ?? 0,
           myRole: m.role ?? "member"
         };
