@@ -47,7 +47,6 @@ provider:
     STAGE: ${self:provider.stage}
     MY_FRONTEND_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/frontend_url, "http://localhost:3002"}
 
-    # ✅ Pull physical names from infra outputs, OR fallback to the old monolith naming
     USERS_TABLE: ${cf:${self:custom.infraStack}.UsersTableName, "${self:custom.ssmPrefix}-Users-${sls:stage}"}
     CLUBS_TABLE: ${cf:${self:custom.infraStack}.ClubsTableName, "${self:custom.ssmPrefix}-Clubs-${sls:stage}"}
     CLUB_MEMBERS_TABLE: ${cf:${self:custom.infraStack}.ClubMembersTableName, "${self:custom.ssmPrefix}-ClubMembers-${sls:stage}"}
@@ -453,6 +452,25 @@ functions:
           path: /posts/{postId}
           method: GET
           authorizer: cognitoJwt
+  
+  
+  patchPost:
+    handler: src/handlers/posts/updatePost.handler
+    events:
+      - httpApi:
+          path: /posts/{postId}
+          method: PATCH
+          authorizer: cognitoJwt
+  
+  deletePost:
+    handler: src/handlers/posts/deletePost.handler
+    events:
+      - httpApi:
+          path: /posts/{postId}
+          method: DELETE
+          authorizer: cognitoJwt
+  
+
 
   likePost:
     handler: src/handlers/posts/likePost.handler

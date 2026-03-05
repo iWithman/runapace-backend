@@ -41,7 +41,7 @@ export async function putClubActivity(input: any) {
         actorAvatarKey: input.actorAvatarKey ?? null,
 
         postId: input.postId ?? null,
-        contentSnippet: input.contentSnippet ?? null,
+        content: input.content ?? null,
         mediaKeys: Array.isArray(input.mediaKeys) ? input.mediaKeys : [],
         likeCount: Number(input.likeCount ?? 0),
         commentCount: Number(input.commentCount ?? 0),
@@ -108,7 +108,7 @@ export async function putClubActivityLegacy(input: {
   actorAvatarUrl?: string | null;
 
   postId?: string | null;
-  contentSnippet?: string | null;
+  content?: string | null;
   likeCount?: number;
   commentCount?: number;
 
@@ -133,7 +133,7 @@ export async function putClubActivityLegacy(input: {
     actorDisplayName: input.actorDisplayName ?? null,
     actorAvatarUrl: input.actorAvatarUrl ?? null,
     postId: input.postId ?? null,
-    contentSnippet: input.contentSnippet ?? null,
+    content: input.content ?? null,
     likeCount: input.likeCount ?? 0,
     commentCount: input.commentCount ?? 0,
     eventId: input.eventId ?? null,

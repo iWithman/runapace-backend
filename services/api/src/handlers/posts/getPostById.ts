@@ -16,7 +16,7 @@ export const handler = async (event: any) => {
     if (!postId) return errorJson(400, "BAD_REQUEST", "Missing postId", event);
 
     const currentPost = await lookupPostById(postId);
-    if (!currentPost) return notFound("Post not found", event);
+    if (!currentPost || currentPost?.status === "deleted") return notFound("Post not found", event);
 
     const likedByMe = await hasUserLikedPost(postId, authed.userId);
 

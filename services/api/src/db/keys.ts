@@ -89,3 +89,11 @@ export const userInvitesPK = (userId: string) => `USER#${userId}`; // if invites
 export const userRsvpPK = (userId: string) => `USER#${userId}`; // same
 export const clubFeedPK = (clubId: string) => `FEED#CLUB#${clubId}`;
 
+export const feedActSK = (createdAtISO: string, kind: string, id: string) =>
+  `ACT#${createdAtISO}#${kind.toUpperCase()}#${id}`;
+
+export const feedPostActSK = (postCreatedAtISO: string, postId: string) =>
+  feedActSK(postCreatedAtISO, "POST", postId);
+
+export const feedEventActSK = (createdAtISO: string, eventId: string) =>
+  feedActSK(createdAtISO, "EVENT", eventId);

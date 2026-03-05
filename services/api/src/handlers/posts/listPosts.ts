@@ -32,7 +32,7 @@ export const handler = async (event: any) => {
       })
     );
 
-    const posts = (q.Items ?? []) as any[];
+    const posts = ((q.Items ?? []) as any[]).filter((p) => p?.status !== "deleted");
     const postIds = posts.map((p) => p.postId).filter(Boolean);
 
     const likedSet = new Set<string>();
@@ -62,7 +62,7 @@ export const handler = async (event: any) => {
       postId: p.postId,
       clubId: p.clubId,
       content: p.content,
-      mediaUrls: p.mediaUrls ?? [],
+      mediaKeys: p.mediaKeys ?? [],
       createdAt: p.createdAt,
       author: {
         userId: p.userId,

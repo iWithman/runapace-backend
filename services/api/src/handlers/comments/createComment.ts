@@ -38,7 +38,7 @@ export const handler = async (event: any) => {
   if ((body as any).statusCode) return body;
 
   const post = await lookupPostById(postId);
-  if (!post) return notFound("Post not found", event);
+  if (!post || post?.status === "deleted") return notFound("Post not found", event);
 
   const actor = await getActorForUser(ddb, authed.userId, authed.email);
   const label = actorLabel(actor);

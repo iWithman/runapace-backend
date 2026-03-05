@@ -24,7 +24,7 @@ const asNum = (v: any) => {
 };
 
 function createdAtFromActSK(sk: string) {
-  const parts = String(sk).split("#"); // ACT#<iso>#<id>
+  const parts = String(sk).split("#"); // ACT#<iso>#...
   return parts.length >= 3 ? parts[1] : null;
 }
 
@@ -151,7 +151,6 @@ async function batchGetUsersById(userIds: string[]) {
 }
 
 async function resolveMediaKeysToUrls(keys: string[]): Promise<Map<string, string>> {
-  // plug in later; frontend already resolves with useResolveMedia
   return new Map<string, string>();
 }
 
@@ -200,7 +199,11 @@ function mkId(prefix: string, parts: (string | null | undefined)[]) {
   return `${prefix}:${parts.filter(Boolean).join(":")}`;
 }
 
-function buildV2Cards(activities: any[], clubsById: Map<string, any>, usersById: Map<string, any>): FeedCard[] {
+function buildV2Cards(
+  activities: any[],
+  clubsById: Map<string, any>,
+  usersById: Map<string, any>
+): FeedCard[] {
   const cards: FeedCard[] = [];
 
   const rollNewMembers = new Map<
@@ -210,7 +213,15 @@ function buildV2Cards(activities: any[], clubsById: Map<string, any>, usersById:
 
   const rollEventRsvps = new Map<
     string,
-    { key: string; clubId: string; day: string; createdAtISO: string; eventId: string; title: string | null; actors: HydratedActor[] }
+    {
+      key: string;
+      clubId: string;
+      day: string;
+      createdAtISO: string;
+      eventId: string;
+      title: string | null;
+      actors: HydratedActor[];
+    }
   >();
 
   const rollPostReacts = new Map<
@@ -246,7 +257,10 @@ function buildV2Cards(activities: any[], clubsById: Map<string, any>, usersById:
       const c = clubFrom(r.clubId, clubsById);
       const topActors = r.actors.slice(0, 3);
       const title = r.title ? `People are going to ${r.title}` : "New RSVPs";
-      const subtitle = r.actors.length === 1 ? `${topActors[0]?.displayName || "Someone"} RSVP’d` : `${r.actors.length} people RSVP’d`;
+      const subtitle =
+        r.actors.length === 1
+          ? `${topActors[0]?.displayName || "Someone"} RSVP’d`
+          : `${r.actors.length} people RSVP’d`;
 
       cards.push({
         kind: "rollup",
@@ -293,6 +307,8 @@ function buildV2Cards(activities: any[], clubsById: Map<string, any>, usersById:
     const clubId = x?.clubId ? String(x.clubId) : null;
     if (!clubId) continue;
 
+    if (String(x?.status ?? "active") === "deleted") continue;
+
     const createdAtISO = x.createdAt || createdAtFromActSK(x.SK) || null;
     const day = createdAtISO ? String(createdAtISO).slice(0, 10) : "unknown";
     const c = clubFrom(clubId, clubsById);
@@ -300,9 +316,14 @@ function buildV2Cards(activities: any[], clubsById: Map<string, any>, usersById:
 
     const type = String(x.type || "").toLowerCase();
 
-    if (type === "post" || type === "post_created" || (type.includes("post") && x.postId && x.contentSnippet)) {
+    if (
+      type === "post" ||
+      type === "post_created" ||
+      (type.includes("post") && x.postId && (x.content || x.contentSnippet))
+    ) {
       const postId = String(x.postId);
       const mediaKeys = Array.isArray(x.mediaKeys) ? x.mediaKeys.filter(Boolean).map(String) : [];
+      const content = x.content ?? x.contentSnippet ?? null;
 
       cards.push({
         kind: "post",
@@ -314,7 +335,7 @@ function buildV2Cards(activities: any[], clubsById: Map<string, any>, usersById:
         createdAtISO,
         route: x.route ?? `/clubs/${clubId}/post/${postId}`,
         postId,
-        content: x.contentSnippet ?? x.content ?? null,
+        content,
         mediaKeys,
         likeCount: Number(x.likeCount ?? 0),
         commentCount: Number(x.commentCount ?? 0)
@@ -453,8 +474,8 @@ function interleaveCards(cards: FeedCard[], max: number) {
       lastKind === "post"
         ? ["event", "rollup", "post"]
         : lastKind === "event"
-          ? ["post", "rollup", "event"]
-          : ["post", "event", "rollup"];
+        ? ["post", "rollup", "event"]
+        : ["post", "event", "rollup"];
 
     let picked: FeedCard | null = null;
     for (const k of order) {
@@ -481,8 +502,7 @@ async function normalizeNextRun(r: any) {
     r.startAt ||
     (gsi1.includes("START#") ? gsi1.split("START#")[1]?.split("#EVENT#")[0] : null);
 
-  const eventId =
-    r.eventId || (gsi1.includes("#EVENT#") ? gsi1.split("#EVENT#")[1] : null);
+  const eventId = r.eventId || (gsi1.includes("#EVENT#") ? gsi1.split("#EVENT#")[1] : null);
 
   return {
     eventId,
@@ -514,7 +534,6 @@ export const handler = async (event: any) => {
 
     const emailLower = lower((authed as any).email);
 
-    // 1) My clubs
     const myClubsResp = await ddb.send(
       new QueryCommand({
         TableName: process.env.CLUB_MEMBERS_TABLE!,
@@ -560,12 +579,10 @@ export const handler = async (event: any) => {
       );
 
       nextRsvp = nextRunRespGsi2.Items?.[0] || null;
-    } catch (e) {
-      // If index not deployed yet or query fails, we'll fallback below.
+    } catch {
       nextRsvp = null;
     }
 
-    // Fallback: GSI1 + client-side future filter (temporary until backfill)
     if (!nextRsvp) {
       const resp = await ddb.send(
         new QueryCommand({
@@ -577,7 +594,7 @@ export const handler = async (event: any) => {
             ":prefix": "START#"
           },
           ScanIndexForward: true,
-          Limit: 25
+          Limit: 50
         })
       );
 
@@ -614,9 +631,7 @@ export const handler = async (event: any) => {
         )
       : { Items: [] as any[] };
 
-    const invitesRaw = (invitesResp.Items || []).filter(
-      (i: any) => (i.status || "pending") === "pending"
-    );
+    const invitesRaw = (invitesResp.Items || []).filter((i: any) => (i.status || "pending") === "pending");
 
     // 4) Feed raw merge
     const perClub = Math.max(3, Math.ceil(limit / Math.max(1, Math.min(6, clubIds.length || 1))));
@@ -655,7 +670,12 @@ export const handler = async (event: any) => {
       return tb.localeCompare(ta);
     });
 
-    const rawItems = merged.slice(0, limit);
+    merged = merged.filter((x: any) => x?.isDeleted !== true);
+
+    const mergedActiveOnly = merged.filter((x: any) => String(x?.status ?? "active") !== "deleted");
+
+    const rawItems = mergedActiveOnly.slice(0, limit);
+
     const last = rawItems[rawItems.length - 1];
     const lastCreatedAt = last ? (last.createdAt || createdAtFromActSK(last.SK)) : null;
     const nextCursor = lastCreatedAt ? encodeCursor({ createdAt: lastCreatedAt }) : null;
@@ -665,15 +685,10 @@ export const handler = async (event: any) => {
     const feedClubIds = rawItems.map((x: any) => String(x.clubId || "").trim()).filter(Boolean);
     const nextRunClubId = nextRsvp?.clubId ? String(nextRsvp.clubId) : null;
 
-    const clubsToHydrate = [
-      ...clubIds,
-      ...inviteClubIds,
-      ...feedClubIds,
-      ...(nextRunClubId ? [nextRunClubId] : [])
-    ];
+    const clubsToHydrate = [...clubIds, ...inviteClubIds, ...feedClubIds, ...(nextRunClubId ? [nextRunClubId] : [])];
 
     const clubsById = await batchGetClubsById(clubsToHydrate);
-    
+
     for (const [id, club] of clubsById.entries()) {
       const status = club?.status ?? "active";
       const ds = club?.deleteStatus ?? null;
@@ -682,7 +697,13 @@ export const handler = async (event: any) => {
       }
     }
 
-    const actorIds = rawItems
+    const allowedClubIds = new Set(Array.from(clubsById.keys()));
+    const rawItemsFiltered = rawItems.filter((x: any) => {
+      const cid = String(x?.clubId ?? "").trim();
+      return cid && allowedClubIds.has(cid) && String(x?.status ?? "active") !== "deleted";
+    });
+
+    const actorIds = rawItemsFiltered
       .map((x: any) => x.actorUserId || x.userId || null)
       .filter(Boolean)
       .map(String);
@@ -710,13 +731,12 @@ export const handler = async (event: any) => {
       };
     });
 
-    // Build V2 cards
-    let cards = buildV2Cards(rawItems, clubsById, usersById);
+    let cards = buildV2Cards(rawItemsFiltered, clubsById, usersById);
 
-    // Optional url attachment (safe if resolver is empty)
     const mediaKeysToResolve: string[] = [];
     for (const c of cards) {
       if (c.clubImageKey) mediaKeysToResolve.push(c.clubImageKey);
+
       if (c.kind === "post") {
         for (const k of c.mediaKeys || []) mediaKeysToResolve.push(k);
         if (c.actor?.avatarKey) mediaKeysToResolve.push(c.actor.avatarKey);

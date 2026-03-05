@@ -1,16 +1,12 @@
 import { z } from "zod";
 
 const imageFile = {
-  // ✅ allow ANY image mime type (image/jpeg, image/heic, image/avif, image/svg+xml, etc.)
   contentType: z
     .string()
     .min(1)
     .refine((v) => v.startsWith("image/"), "contentType must be an image/* mime type"),
 
-  // ✅ allow any extension; keep it simple + safe
-  // - no dot
-  // - alphanumeric only
-  // - length capped
+
   fileExt: z
     .string()
     .min(1)

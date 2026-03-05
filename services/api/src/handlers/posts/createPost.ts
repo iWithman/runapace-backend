@@ -93,7 +93,7 @@ export const handler = async (event: any) => {
         return forbidden("Only the club owner can post on the Free plan", event);
       }
 
-      const POSTS_FREE_LIMIT = 10;
+      const POSTS_FREE_LIMIT = 4;
 
       const now = nowISO();
       const periodStart = monthStartIsoUTC(now);
@@ -102,7 +102,7 @@ export const handler = async (event: any) => {
       const used = await countPostsSince(clubId, periodStart);
       if (used >= POSTS_FREE_LIMIT) {
         return planLimit(
-          "Free plan allows 10 posts per month. Upgrade to Pro for unlimited posts.",
+          "Free plan allows 4 posts per month. Upgrade to Pro for unlimited posts.",
           {
             feature: "posts",
             plan: "free",
@@ -131,6 +131,8 @@ export const handler = async (event: any) => {
     const createdAt = nowISO();
     const postId = nanoid();
 
+    const content = String((body as any).content ?? "").trim();
+
     const item = {
       PK: postPK(clubId),
       SK: postSK(createdAt, postId),
@@ -145,8 +147,11 @@ export const handler = async (event: any) => {
       displayName: user?.displayName ?? "Runner",
       avatarKey: user?.avatarKey ?? null,
 
-      content: body.content,
-      mediaUrls: body.mediaUrls ?? [],
+      status: "active",
+      deletedAt: null,
+      updatedAt: null,
+      content,
+      mediaKeys: Array.isArray((body as any).mediaKeys) ? (body as any).mediaKeys : [],  
 
       likeCount: 0,
       commentCount: 0,
@@ -162,12 +167,7 @@ export const handler = async (event: any) => {
       })
     );
 
-    // Feed activity (best-effort)
     try {
-      const content = String(body.content || "").trim();
-
-      const mediaKeys = Array.isArray((body as any).mediaKeys) ? (body as any).mediaKeys : [];
-
       const feedRes = await putClubActivity({
         clubId,
         clubName: club?.name ?? null,
@@ -178,8 +178,8 @@ export const handler = async (event: any) => {
         actorDisplayName: user?.displayName ?? "Runner",
         actorAvatarKey: user?.avatarKey ?? null,
         postId,
-        contentSnippet: content.slice(0, 160),
-        mediaKeys,
+        content: content.slice(0, 160),
+        mediaKeys: Array.isArray((body as any).mediaKeys) ? (body as any).mediaKeys : [],
         likeCount: 0,
         commentCount: 0,
         route: `/clubs/${clubId}/post/${postId}`,
@@ -222,8 +222,6 @@ export const handler = async (event: any) => {
         entity: { kind: "post", id: postId },
         metadata: { clubId, postId }
       });
-
-      console.log("NEW_POST notifications sent to", memberIds.length);
     } catch (e) {
       console.error("NEW_POST notifications failed:", e);
     }
