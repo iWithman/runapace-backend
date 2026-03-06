@@ -116,7 +116,7 @@ export const handler = async (event: any) => {
           club: {
             clubId: i.clubId ?? clubId,
             name: i.clubName ?? null,
-            homeCity: i.clubHomeCity ?? null,
+            homeCity: i.homeCity ?? null,
             imageKey: i.clubImageKey ?? null,
             imageUrl: i.clubImageUrl ?? null
           },
@@ -171,7 +171,7 @@ export const handler = async (event: any) => {
           createdByUserId: authed.userId,
 
           clubName: club.name ?? null,
-          clubHomeCity: club.homeCity ?? club.city ?? null,
+          homeCity: club.homeCity ?? club.city ?? null,
           clubImageKey: club.imageKey ?? null,
           clubImageUrl: club.imageUrl ?? null,
 

@@ -27,7 +27,7 @@ export const PLANS: Record<
       maxClubs: 1,
       maxActiveEvents: 1,
       maxAdmins: 1,
-      maxPostsPerMonth: 10
+      maxPostsPerMonth: 4
     },
     entitlements: {
       advancedAnalytics: false,

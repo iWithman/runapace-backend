@@ -63,7 +63,7 @@ export const handler = async (event: any) => {
 
     const planCfg = PLANS[sub.plan];
 
-    const POSTS_FREE_LIMIT = planCfg.limits.maxPostsPerMonth ?? 10;
+    const POSTS_FREE_LIMIT = planCfg.limits.maxPostsPerMonth ?? 4;
 
     let posts: null | {
       limit: number;

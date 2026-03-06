@@ -30,7 +30,7 @@ provider:
     SAVED_CLUBS_TABLE: ${self:custom.ssmPrefix}-SavedClubs-${self:provider.stage}
     COUNTERS_TABLE: ${self:custom.ssmPrefix}-Counters-${self:provider.stage}
     CLUB_FEED_TABLE: ${self:custom.ssmPrefix}-ClubFeed-${self:provider.stage}
-    UPLOAD_BUCKET: ${self:custom.ssmPrefix}-uploads-${self:provider.stage}
+    UPLOAD_BUCKET: ${self:custom.ssmPrefix}-uploads-${self:provider.stage}-${aws:accountId}
 
     NOTIFICATIONS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-notifications
     FEEDBACK_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-feedback
@@ -108,33 +108,33 @@ resources:
     #
     # existing resources below (unchanged)
     #
-    # UploadBucket:
-    #   Type: AWS::S3::Bucket
-    #   DeletionPolicy: Retain
-    #   UpdateReplacePolicy: Retain
-    #   Properties:
-    #     BucketName: ${self:provider.environment.UPLOAD_BUCKET}
-    #     PublicAccessBlockConfiguration:
-    #       BlockPublicAcls: true
-    #       BlockPublicPolicy: true
-    #       IgnorePublicAcls: true
-    #       RestrictPublicBuckets: true
-    #     CorsConfiguration:
-    #       CorsRules:
-    #         - AllowedOrigins:
-    #             - "http://localhost:3000"
-    #             - "http://localhost:19006"
-    #             - "http://localhost:8081"
-    #             - ${self:provider.environment.MY_FRONTEND_URL}
-    #           AllowedMethods:
-    #             - GET
-    #             - HEAD
-    #             - PUT
-    #           AllowedHeaders:
-    #             - "*"
-    #           ExposedHeaders:
-    #             - ETag
-    #           MaxAge: 3000
+    UploadBucket:
+      Type: AWS::S3::Bucket
+      DeletionPolicy: Retain
+      UpdateReplacePolicy: Retain
+      Properties:
+        BucketName: ${self:provider.environment.UPLOAD_BUCKET}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: true
+          BlockPublicPolicy: true
+          IgnorePublicAcls: true
+          RestrictPublicBuckets: true
+        CorsConfiguration:
+          CorsRules:
+            - AllowedOrigins:
+                # PROD origins only
+                - https://runapace.app
+                - https://dashboard.runapace.app
+                - ${self:provider.environment.MY_FRONTEND_URL}
+              AllowedMethods:
+                - GET
+                - HEAD
+                - PUT
+              AllowedHeaders:
+                - "*"
+              ExposedHeaders:
+                - ETag
+              MaxAge: 3000
 
     UsersTable:
       Type: AWS::DynamoDB::Table

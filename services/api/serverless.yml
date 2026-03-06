@@ -23,6 +23,7 @@ provider:
   httpApi:
     cors:
       allowedOrigins:
+        - https://runapace.app
         - https://dashboard.runapace.app
         - https://test.runapace.app
         - https://test.d2cfq4ppakl1v9.amplifyapp.com
