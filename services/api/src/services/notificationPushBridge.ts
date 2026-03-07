@@ -1,8 +1,7 @@
 import { BatchGetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../db/dynamo";
 import { userPK } from "../db/keys";
-import { createNotification } from "./notificationService"; 
-import { sendExpoPush } from "./pushDelivery";              
+import { createNotification, sendExpoPush } from "./notificationService";           
 
 const PUSH_TYPES = new Set([
   "CLUB_INVITE",

@@ -36,6 +36,11 @@ export const handler = async (event: any) => {
       : [];
 
     if (existing.includes(token)) {
+      console.log("push already registered", {
+        userId: authed.userId,
+        token
+      });
+
       return json(200, { ok: true, alreadyRegistered: true }, event);
     }
 
@@ -52,6 +57,13 @@ export const handler = async (event: any) => {
         }
       })
     );
+
+    console.log("push registered", {
+      userId: authed.userId,
+      token,
+      platform: body.platform ?? null,
+      deviceId: body.deviceId ?? null
+    });
 
     return json(200, { ok: true }, event);
   } catch (err: any) {

@@ -56,8 +56,10 @@ function shouldPush(type: string) {
 }
 
 
-function isExpoPushToken(token: string) {
-  return typeof token === "string" && token.startsWith("ExponentPushToken[");
+function isExpoPushToken(token: unknown): token is string {
+  if (typeof token !== "string") return false;
+
+  return /^Expo(nent)?PushToken\[[^\]]+\]$/.test(token);
 }
 
 async function getExpoTokensForUsers(userIds: string[]) {
@@ -97,7 +99,20 @@ async function getExpoTokensForUsers(userIds: string[]) {
       const tokens = arr
         .map(String)
         .filter(Boolean)
-        .filter(isExpoPushToken);
+        .filter((token) => {
+          const ok = isExpoPushToken(token);
+          if (!ok) {
+            console.warn("Filtered invalid push token", { uid, token });
+          }
+          return ok;
+        });
+
+      console.log("Resolved push tokens", {
+        uid,
+        rawCount: arr.length,
+        validCount: tokens.length,
+        tokens
+      });
 
       out.set(uid, Array.from(new Set(tokens)));
     }
@@ -161,7 +176,7 @@ type ExpoPushMessage = {
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-async function sendExpoPush(messages: ExpoPushMessage[]) {
+export async function sendExpoPush(messages: ExpoPushMessage[]) {
   if (!messages.length) return;
 
   for (let i = 0; i < messages.length; i += 100) {
@@ -179,6 +194,11 @@ async function sendExpoPush(messages: ExpoPushMessage[]) {
       console.error("Expo push failed:", res.status, json);
       continue;
     }
+
+    console.log("Sending Expo push batch", {
+      count: batch.length,
+      batch
+    });
 
     const failures = (json?.data as any[])?.filter((t) => t?.status === "error") ?? [];
     if (failures.length) console.error("Expo push ticket failures:", failures);
@@ -212,6 +232,12 @@ export async function createNotificationAndMaybePush(item: any) {
         notificationId: item.notificationId ?? null
       }
     }));
+
+    console.log("createNotificationAndMaybePush token lookup", {
+      userId: String(item.userId),
+      tokenCount: tokens.length,
+      tokens
+    });
 
     await sendExpoPush(messages);
   } catch (e) {
