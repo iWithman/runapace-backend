@@ -11,3 +11,9 @@ export function decodeCursor(cursor?: string | null) {
     return undefined;
   }
 }
+
+export function parseLimit(raw: any, def = 20, max = 50) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return def;
+  return Math.min(Math.floor(n), max);
+}

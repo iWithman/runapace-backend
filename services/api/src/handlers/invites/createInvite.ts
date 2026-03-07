@@ -18,13 +18,12 @@ import { createInviteSchema } from "../../schemas/invite.schema";
 import { requirePermission } from "../../services/authzService";
 import { nowISO } from "../../utils/now";
 
-import { buildNotification } from "../../services/notificationService";
+import { buildNotification, createNotificationAndMaybePush } from "../../services/notificationService";
 import { actorLabel } from "../../lib/actorLabel";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { requireProForAdmin } from "../../billing/adminGate";
 import { getClubById } from "../../middleware/requireClubOwner";
 import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
-import { createNotificationAndMaybePush } from "../../services/notificationPushBridge";
 import { putClubActivity } from "../../services/clubFeedService";
 
 const findUserByEmailLower = async (emailLower: string) => {

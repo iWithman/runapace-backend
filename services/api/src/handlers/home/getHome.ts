@@ -2,7 +2,7 @@ import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { requireAuth } from "../../middleware/requireAuth";
 import { json, errorJson } from "../../middleware/http";
-import { decodeCursor, encodeCursor } from "../../db/pagination";
+import { decodeCursor, encodeCursor } from "../../utils/cursor";
 import {
   clubMembersGsiPK,
   inviteEmailGsiPK,

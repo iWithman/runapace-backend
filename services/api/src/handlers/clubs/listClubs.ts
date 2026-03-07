@@ -1,6 +1,6 @@
 import { QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
-import { decodeCursor, encodeCursor } from "../../db/pagination";
+import { decodeCursor, encodeCursor } from "../../utils/cursor";
 import { json } from "../../middleware/http";
 
 const toClubDto = (item: any) => ({

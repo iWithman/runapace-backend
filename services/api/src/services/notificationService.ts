@@ -6,7 +6,7 @@ import {
   notifUnreadGsi1Pk,
   notifUnreadGsi1Sk
 } from "../db/keys";
-import { decodeCursor, encodeCursor, parseLimit } from "../utils/cursor";
+import { decodeCursor, encodeCursor, parseLimit } from "../lib/pagination";
 import { ddb } from "../db/dynamo";
 import { actorLabel } from "../lib/actorLabel";
 import { BatchGetCommand } from "@aws-sdk/lib-dynamodb";

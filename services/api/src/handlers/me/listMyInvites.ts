@@ -1,7 +1,7 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { inviteEmailGsiPK, clubPK, userPK } from "../../db/keys";
-import { decodeCursor, encodeCursor } from "../../db/pagination";
+import { decodeCursor, encodeCursor } from "../../utils/cursor";
 import { requireAuth } from "../../middleware/requireAuth";
 import { json, badRequest, errorJson } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";

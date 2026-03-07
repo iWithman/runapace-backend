@@ -1,7 +1,7 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { rsvpPK } from "../../db/keys";
-import { decodeCursor, encodeCursor } from "../../db/pagination";
+import { decodeCursor, encodeCursor } from "../../utils/cursor";
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json } from "../../middleware/http";
 import { getUserRole } from "../../services/authzService";
