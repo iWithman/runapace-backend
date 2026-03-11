@@ -11,7 +11,6 @@ export async function syncOwnerPlanFromRevenueCat(userId: string) {
 
   const updatedAt = nowISO();
 
-  // Store minimal useful info (don’t store the entire RC blob)
   const lastSeen = rc?.subscriber?.last_seen ?? null;
   const managementUrl = rc?.subscriber?.management_url ?? null;
 
@@ -24,26 +23,27 @@ export async function syncOwnerPlanFromRevenueCat(userId: string) {
       TableName: process.env.USERS_TABLE!,
       Key: { PK: userPK(userId) },
       UpdateExpression:
-        "SET #ownerPlan = :p, #ownerPlanUpdatedAt = :ua, #rcLastSeenAt = :ls, #rcManagementUrl = :mu, " +
+        "SET #ownerPlan = :p, #ownerPlanUpdatedAt = :ua, #ownerPlanExpiresAt = :exp, #rcLastSeenAt = :ls, #rcManagementUrl = :mu, " +
         "#rcEntitlementExpiresAt = :exp, #rcProductId = :pid, #rcStore = :st",
       ExpressionAttributeNames: {
         "#ownerPlan": "ownerPlan",
         "#ownerPlanUpdatedAt": "ownerPlanUpdatedAt",
+        "#ownerPlanExpiresAt": "ownerPlanExpiresAt",
         "#rcLastSeenAt": "rcLastSeenAt",
         "#rcManagementUrl": "rcManagementUrl",
         "#rcEntitlementExpiresAt": "rcEntitlementExpiresAt",
         "#rcProductId": "rcProductId",
-        "#rcStore": "rcStore",
+        "#rcStore": "rcStore"
       },
       ExpressionAttributeValues: {
         ":p": computed.ownerPlan,
         ":ua": updatedAt,
+        ":exp": expiresAt,
         ":ls": lastSeen,
         ":mu": managementUrl,
-        ":exp": expiresAt,
         ":pid": productId,
-        ":st": store,
-      },
+        ":st": store
+      }
     })
   );
 
@@ -53,6 +53,9 @@ export async function syncOwnerPlanFromRevenueCat(userId: string) {
     rc: {
       lastSeen,
       managementUrl,
-    },
+      expiresAt,
+      productId,
+      store
+    }
   };
 }

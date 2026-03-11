@@ -78,7 +78,8 @@ provider:
     # secrets stay in SSM (keep as-is)
     CHECKIN_TOKEN_SECRET: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/checkinTokenSecret, "change-me-${sls:stage}"}
     REVENUECAT_WEBHOOK_SECRET: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_webhook_secret, "change-me-${sls:stage}"}
-    REVENUECAT_SECRET_API_KEY: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_secret_api_key, "change-me-${sls:stage}"}
+    REVENUECAT_SECRET_API_KEY: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_secret_api_key}
+    REVENUECAT_WEBHOOK_AUTH: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/revenuecat_webhook_auth}
 
     CLUB_BILLING_TABLE: ${cf:${self:custom.infraStack}.ClubBillingTableName, "${self:custom.ssmPrefix}-${sls:stage}-club-billing"}
 
@@ -594,12 +595,12 @@ functions:
           authorizer: cognitoJwt
 
   revenuecatWebhook:
-    handler: src/handlers/billing/revenuecatWebhook.handler
+    handler: src/billing/revenuecatWebhook.handler
     events:
       - httpApi:
           method: POST
           path: /billing/revenuecat/webhook
-          authorizer: cognitoJwt
+
 
   presign:
     handler: src/handlers/media/presign.handler
@@ -762,7 +763,7 @@ functions:
           authorizer: cognitoJwt
 
   verifySubscription:
-    handler: src/handlers/billing/verifySubscription.handler
+    handler: src/billing/verifySubscription.handler
     events:
       - httpApi:
           path: /me/subscription/verify
@@ -770,7 +771,7 @@ functions:
           authorizer: cognitoJwt
 
   restoreSubscription:
-    handler: src/handlers/billing/restoreSubscription.handler
+    handler: src/billing/restoreSubscription.handler
     events:
       - httpApi:
           path: /me/subscription/restore
@@ -778,7 +779,7 @@ functions:
           authorizer: cognitoJwt
 
   appleVerify:
-    handler: src/handlers/billing/appleGoogle/appleVerify.handler
+    handler: src/billing/appleGoogle/appleVerify.handler
     events:
       - httpApi:
           path: /billing/apple/verify
@@ -786,7 +787,7 @@ functions:
           authorizer: cognitoJwt
 
   googleVerify:
-    handler: src/handlers/billing/appleGoogle/googleVerify.handler
+    handler: src/billing/appleGoogle/googleVerify.handler
     events:
       - httpApi:
           path: /billing/google/verify
