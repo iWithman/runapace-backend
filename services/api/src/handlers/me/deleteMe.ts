@@ -101,18 +101,20 @@ export const handler = async (event: any) => {
         imageUrl: c.imageUrl ?? null,
         memberCount: c.memberCount ?? 0
       };
-    });
+    }).filter((club) => club.memberCount > 1);
 
-    return {
-      statusCode: 409,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        ok: false,
-        code: "OWNERSHIP_TRANSFER_REQUIRED",
-        message: "You must transfer ownership of your clubs before deleting your account.",
-        clubs: blockingClubs
-      })
-    };
+    if (blockingClubs.length > 0) {
+      return {
+        statusCode: 409,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ok: false,
+          code: "OWNERSHIP_TRANSFER_REQUIRED",
+          message: "You must transfer ownership of your clubs before deleting your account.",
+          clubs: blockingClubs
+        })
+      };
+    }
   }
 
   await ddb.send(
