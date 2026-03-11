@@ -2,7 +2,7 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../db/dynamo";
 import { userPK } from "../db/keys";
-import { forbidden } from "./http";
+import { errorJson, forbidden } from "./http";
 
 type UserStatus = "active" | "pending_delete" | "disabled" | "purged";
 
@@ -22,7 +22,9 @@ export async function requireActiveUser(event: any, userId: string) {
   const purgeAt = item?.purgeAt as string | undefined;
 
   if (status === "pending_delete" || deleteStatus === "pending_delete") {
-    return forbidden(
+    return errorJson(
+      403,
+      "ACCOUNT_PENDING_DELETE",
       purgeAt
         ? "Account is pending deletion. Restore your account to continue."
         : "Account is pending deletion.",

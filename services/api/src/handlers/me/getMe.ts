@@ -4,13 +4,12 @@ import { requireAuth } from "../../middleware/requireAuth";
 import { json, errorJson } from "../../middleware/http";
 import { nowISO } from "../../utils/now";
 import { userPK } from "../../db/keys";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { restorePendingDeleteUser } from "../../services/accountRestoreService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
-const digitsOnly = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
 const bibPad6 = (bibId: number | null | undefined) => {
   if (typeof bibId !== "number") return null;
-  return String(bibId).padStart(6, "0"); // 000123
+  return String(bibId).padStart(6, "0");
 };
 
 const nextBibId = async (): Promise<number> => {
@@ -67,7 +66,6 @@ function buildGlobalSearchFields(params: {
   const homeCityLower = lower(params.homeCity);
   const bibPadded = bibPad6(params.bibId);
 
-  // Keep these robust even when name/city isn't set yet.
   const safeName = displayNameLower || "unknown";
   const safeCity = homeCityLower || "unknown";
   const safeBib = bibPadded || "000000";
@@ -76,15 +74,12 @@ function buildGlobalSearchFields(params: {
     displayNameLower: displayNameLower || null,
     homeCityLower: homeCityLower || null,
 
-    // Name search
     GSI2PK: "MEMBERS",
     GSI2SK: `NAME#${safeName}#USER#${params.userId}`,
 
-    // City + name search
     GSI3PK: `MEMBERS#CITY#${safeCity}`,
     GSI3SK: `NAME#${safeName}#USER#${params.userId}`,
 
-    // Bib search
     GSI4PK: "MEMBERS",
     GSI4SK: `BIB#${safeBib}#USER#${params.userId}`
   };
@@ -94,9 +89,6 @@ export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
-
-    const active = await requireActiveUser(event, authed.userId);
-  if ((active as any).statusCode) return active;
 
     const { userId, email, phoneNumber, cognitoUsername } = authed;
     const now = nowISO();
@@ -110,13 +102,54 @@ export const handler = async (event: any) => {
     );
 
     if (existing.Item) {
-      const user = existing.Item as any;
+      let user = existing.Item as any;
+      const status = String(user.status ?? "active");
+      const deleteStatus = String(user.deleteStatus ?? "");
+      const purgeAt = user.purgeAt ? String(user.purgeAt) : undefined;
 
-      // Build global search fields using what we have on the user record
-      const bibId = typeof user.bibId === "number" ? user.bibId : null;
+      const isPendingDelete =
+        status === "pending_delete" || deleteStatus === "pending_delete";
 
-      // If somehow missing bibId (older data), allocate one (rare, but safe)
-      let ensuredBibId = bibId;
+      if (isPendingDelete) {
+        if (!purgeAt || purgeAt <= now) {
+          return errorJson(
+            403,
+            "ACCOUNT_DELETED",
+            "Account can no longer be restored.",
+            event
+          );
+        }
+
+        const restored = await restorePendingDeleteUser({
+          userId,
+          now,
+        });
+
+        if (!restored.restored && restored.reason === "expired") {
+          return errorJson(
+            403,
+            "ACCOUNT_DELETED",
+            "Account can no longer be restored.",
+            event
+          );
+        }
+
+        user = {
+          ...user,
+          status: "active",
+          profileVisibility: "public",
+          updatedAt: now
+        };
+        delete user.deletedAt;
+        delete user.deleteStatus;
+        delete user.purgeAt;
+      } else if (status !== "active") {
+        return errorJson(403, "FORBIDDEN", "Account disabled", event);
+      }
+
+      let ensuredBibId =
+        typeof user.bibId === "number" ? user.bibId : null;
+
       if (ensuredBibId == null) {
         ensuredBibId = await nextBibId();
       }
@@ -125,87 +158,89 @@ export const handler = async (event: any) => {
         userId,
         bibId: ensuredBibId,
         displayName: user.displayName ?? null,
-        homeCity: user.homeCity ?? null
+        homeCity: user.homeCity ?? null,
       });
 
-      // Best-effort update:
-      // - last login
-      // - cached contact
-      // - email GSI (GSI1)
-      // - global search GSIs (GSI2/3/4)
-      // - store displayNameLower/homeCityLower for convenience (optional)
-      ddb
-        .send(
-          new UpdateCommand({
-            TableName: process.env.USERS_TABLE!,
-            Key: { PK: userPK(userId) },
-            UpdateExpression: `
-              SET
-                #lla = :t,
-                #ua = :t,
-                #ec = :e,
-                #pc = :p,
-                #cun = :cun,
-                #g1pk = :g1pk,
-                #g1sk = :g1sk,
+      await ddb.send(
+        new UpdateCommand({
+          TableName: process.env.USERS_TABLE!,
+          Key: { PK: userPK(userId) },
+          UpdateExpression: `
+            SET
+              #lla = :t,
+              #ua = :t,
+              #ec = :e,
+              #pc = :p,
+              #cun = :cun,
+              #g1pk = :g1pk,
+              #g1sk = :g1sk,
+              #g2pk = :g2pk,
+              #g2sk = :g2sk,
+              #g3pk = :g3pk,
+              #g3sk = :g3sk,
+              #g4pk = :g4pk,
+              #g4sk = :g4sk,
+              #dnl = :dnl,
+              #hcl = :hcl,
+              #status = :active
+          `,
+          ExpressionAttributeNames: {
+            "#lla": "lastLoginAt",
+            "#ua": "updatedAt",
+            "#ec": "emailCached",
+            "#pc": "phoneNumberCached",
+            "#cun": "cognitoUsername",
+            "#g1pk": "GSI1PK",
+            "#g1sk": "GSI1SK",
+            "#g2pk": "GSI2PK",
+            "#g2sk": "GSI2SK",
+            "#g3pk": "GSI3PK",
+            "#g3sk": "GSI3SK",
+            "#g4pk": "GSI4PK",
+            "#g4sk": "GSI4SK",
+            "#dnl": "displayNameLower",
+            "#hcl": "homeCityLower",
+            "#status": "status"
+          },
+          ExpressionAttributeValues: {
+            ":t": now,
+            ":e": emailLower,
+            ":p": phoneNumber ?? null,
+            ":cun": cognitoUsername,
+            ":g1pk": emailLower ? `EMAIL#${emailLower}` : null,
+            ":g1sk": `USER#${userId}`,
+            ":g2pk": global.GSI2PK,
+            ":g2sk": global.GSI2SK,
+            ":g3pk": global.GSI3PK,
+            ":g3sk": global.GSI3SK,
+            ":g4pk": global.GSI4PK,
+            ":g4sk": global.GSI4SK,
+            ":dnl": global.displayNameLower,
+            ":hcl": global.homeCityLower,
+            ":active": "active"
+          },
+          ConditionExpression: "attribute_exists(PK)"
+        })
+      );
 
-                #g2pk = :g2pk,
-                #g2sk = :g2sk,
-                #g3pk = :g3pk,
-                #g3sk = :g3sk,
-                #g4pk = :g4pk,
-                #g4sk = :g4sk,
+      const finalUser = {
+        ...user,
+        bibId: ensuredBibId,
+        emailCached: emailLower,
+        phoneNumberCached: phoneNumber ?? null,
+        cognitoUsername,
+        lastLoginAt: now,
+        updatedAt: now,
+        status: "active"
+      };
 
-                #dnl = :dnl,
-                #hcl = :hcl
-            `,
-            ExpressionAttributeNames: {
-              "#lla": "lastLoginAt",
-              "#ua": "updatedAt",
-              "#ec": "emailCached",
-              "#pc": "phoneNumberCached",
-              "#cun": "cognitoUsername",
-              "#g1pk": "GSI1PK",
-              "#g1sk": "GSI1SK",
-
-              "#g2pk": "GSI2PK",
-              "#g2sk": "GSI2SK",
-              "#g3pk": "GSI3PK",
-              "#g3sk": "GSI3SK",
-              "#g4pk": "GSI4PK",
-              "#g4sk": "GSI4SK",
-
-              "#dnl": "displayNameLower",
-              "#hcl": "homeCityLower",
-            },
-            ExpressionAttributeValues: {
-              ":t": now,
-              ":e": emailLower,
-              ":p": phoneNumber ?? null,
-              ":cun": cognitoUsername,
-              ":g1pk": emailLower ? `EMAIL#${emailLower}` : null,
-              ":g1sk": `USER#${userId}`,
-
-              ":g2pk": global.GSI2PK,
-              ":g2sk": global.GSI2SK,
-              ":g3pk": global.GSI3PK,
-              ":g3sk": global.GSI3SK,
-              ":g4pk": global.GSI4PK,
-              ":g4sk": global.GSI4SK,
-
-              ":dnl": global.displayNameLower,
-              ":hcl": global.homeCityLower
-            },
-            ConditionExpression: "attribute_exists(PK)"
-          })
-        )
-        .catch(() => {});
-
-      // Return existing user (even if update fails)
-      return json(200, { user: toUserDto(user, email, phoneNumber) }, event);
+      return json(
+        200,
+        { user: toUserDto(finalUser, email, phoneNumber) },
+        event
+      );
     }
 
-    // --- create new user
     const bibId = await nextBibId();
     const global = buildGlobalSearchFields({
       userId,
@@ -237,11 +272,9 @@ export const handler = async (event: any) => {
       emailCached: emailLower,
       phoneNumberCached: phoneNumber ?? null,
 
-      // Existing email lookup index (GSI1)
       GSI1PK: emailLower ? `EMAIL#${emailLower}` : null,
       GSI1SK: `USER#${userId}`,
 
-      // Global search indexes
       GSI2PK: global.GSI2PK,
       GSI2SK: global.GSI2SK,
       GSI3PK: global.GSI3PK,
@@ -250,7 +283,6 @@ export const handler = async (event: any) => {
       GSI4SK: global.GSI4SK,
 
       profileVisibility: "public",
-
       status: "active",
       createdAt: now,
       updatedAt: now,
@@ -265,7 +297,11 @@ export const handler = async (event: any) => {
       })
     );
 
-    return json(200, { user: toUserDto(newUser, email, phoneNumber), created: true }, event);
+    return json(
+      200,
+      { user: toUserDto(newUser, email, phoneNumber), created: true },
+      event
+    );
   } catch (err) {
     console.error("getMe failed:", err);
     return errorJson(500, "INTERNAL_ERROR", "Failed to load profile", event);
