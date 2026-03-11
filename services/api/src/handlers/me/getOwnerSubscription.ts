@@ -23,11 +23,12 @@ export const handler = async (event: any) => {
       new GetCommand({
         TableName: process.env.USERS_TABLE!,
         Key: { PK: userPK(authed.userId) },
-        ProjectionExpression: "#ownerPlan, #ownedClubCount, #ownerPlanExpiresAt",
+        ProjectionExpression: "#ownerPlan, #ownedClubCount, #ownerPlanExpiresAt, #rcManagementUrl",
         ExpressionAttributeNames: {
           "#ownerPlan": "ownerPlan",
           "#ownedClubCount": "ownedClubCount",
-          "#ownerPlanExpiresAt": "ownerPlanExpiresAt"
+          "#ownerPlanExpiresAt": "ownerPlanExpiresAt",
+          "#rcManagementUrl": "rcManagementUrl"
         }
       })
     );
@@ -35,7 +36,7 @@ export const handler = async (event: any) => {
     const ownerPlan = ((res.Item as any)?.ownerPlan ?? "free") as OwnerPlan;
     const ownedClubCount = Number((res.Item as any)?.ownedClubCount ?? 0);
     const ownerPlanExpiresAt = (res.Item as any)?.ownerPlanExpiresAt ?? null;
-
+    const managementUrl = (res.Item as any)?.rcManagementUrl ?? null;
     const clubLimit = clubLimitForPlan(ownerPlan);
 
     return json(
@@ -43,6 +44,7 @@ export const handler = async (event: any) => {
       {
         ownerPlan,
         ownerPlanExpiresAt,
+        managementUrl,
         clubLimit,
         ownedClubCount,
         clubsRemaining: Math.max(0, clubLimit - ownedClubCount)

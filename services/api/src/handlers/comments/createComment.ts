@@ -97,7 +97,7 @@ export const handler = async (event: any) => {
     }
 
     try {
-      const postAuthorId = (post as any).authorUserId ?? (post as any).createdByUserId ?? null;
+      const postAuthorId = post.authorUserId ?? null;
 
       if (postAuthorId && postAuthorId !== authed.userId) {
         const notif = buildNotification({

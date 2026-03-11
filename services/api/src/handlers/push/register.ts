@@ -31,9 +31,15 @@ export const handler = async (event: any) => {
       })
     );
 
-    const existing: string[] = Array.isArray((me.Item as any)?.expoPushTokens)
-      ? ((me.Item as any).expoPushTokens as any[]).map(String)
-      : [];
+    const raw = (me.Item as any)?.expoPushTokens;
+
+    const existing: string[] = Array.isArray(raw)
+      ? raw.map(String)
+      : raw instanceof Set
+        ? Array.from(raw).map(String)
+        : raw && typeof raw === "object" && typeof raw.values === "function"
+          ? Array.from(raw.values()).map(String)
+          : [];
 
     if (existing.includes(token)) {
       console.log("push already registered", {
@@ -57,13 +63,6 @@ export const handler = async (event: any) => {
         }
       })
     );
-
-    console.log("push registered", {
-      userId: authed.userId,
-      token,
-      platform: body.platform ?? null,
-      deviceId: body.deviceId ?? null
-    });
 
     return json(200, { ok: true }, event);
   } catch (err: any) {

@@ -17,5 +17,17 @@ export const lookupPostById = async (postId: string) => {
     })
   );
 
-  return res.Items?.[0] ?? null;
+  const item = res.Items?.[0] ?? null;
+  if (!item) return null;
+
+  return {
+    ...item,
+    postId: item.postId ?? postId,
+    clubId: item.clubId ?? null,
+    authorUserId:
+      item.authorUserId ??
+      item.createdByUserId ??
+      item.userId ??
+      null
+  };
 };

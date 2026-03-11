@@ -1,10 +1,9 @@
 // src/handlers/billing/verifySubscription.ts
 
-import { syncOwnerPlanFromRevenueCat } from "../../../billing/ownerPlanSync";
-import { errorJson, json } from "../../../middleware/http";
-import { requireActiveUser } from "../../../middleware/requireActiveUser";
-import { requireAuth } from "../../../middleware/requireAuth";
-
+import { errorJson, json } from "../middleware/http";
+import { requireActiveUser } from "../middleware/requireActiveUser";
+import { requireAuth } from "../middleware/requireAuth";
+import { syncOwnerPlanFromRevenueCat } from "./ownerPlanSync";
 
 export const handler = async (event: any) => {
   try {
