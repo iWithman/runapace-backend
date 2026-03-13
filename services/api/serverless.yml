@@ -64,7 +64,7 @@ provider:
     COUNTERS_TABLE: ${cf:${self:custom.infraStack}.CountersTableName, "${self:custom.ssmPrefix}-Counters-${sls:stage}"}
     CLUB_FEED_TABLE: ${cf:${self:custom.infraStack}.ClubFeedTableName, "${self:custom.ssmPrefix}-ClubFeed-${sls:stage}"}
 
-    UPLOAD_BUCKET: ${cf:${self:custom.infraStack}.UploadBucketName, "${self:custom.ssmPrefix}-uploads-${sls:stage}"}
+    UPLOAD_BUCKET: ${cf:${self:custom.infraStack}.UploadBucketName}
 
     # special naming pattern (your monolith style)
     NOTIFICATIONS_TABLE: ${cf:${self:custom.infraStack}.NotificationsTableName, "${self:custom.ssmPrefix}-${sls:stage}-notifications"}

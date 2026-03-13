@@ -10,6 +10,22 @@ const s3 = new S3Client({});
 
 const READ_EXPIRES_SECONDS = 60 * 60 * 24 * 7;
 
+function normalizeKey(input: string) {
+  let k = String(input || "").trim();
+  if (!k) return "";
+
+  k = k.replace(/^https?:\/\/[^/]+\//i, "");
+
+  try {
+    k = decodeURIComponent(k);
+  } catch {}
+
+  k = k.replace(/^\/+/, "");
+  k = k.replace(/\/{2,}/g, "/");
+
+  return k;
+}
+
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
   if ((authed as any).statusCode) return authed;
@@ -21,18 +37,43 @@ export const handler = async (event: any) => {
   if ((body as any).statusCode) return body;
 
   const bucket = process.env.UPLOAD_BUCKET;
-  if (!bucket) return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  if (!bucket) {
+    return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  }
+
+  const keys = Array.from(
+    new Set(
+      (body.keys ?? [])
+        .map((k: any) => normalizeKey(String(k)))
+        .filter(Boolean)
+    )
+  );
 
   const items = await Promise.all(
-    body.keys.map(async (key) => {
-      const url = await getSignedUrl(
-        s3,
-        new GetObjectCommand({ Bucket: bucket, Key: key }),
-        { expiresIn: READ_EXPIRES_SECONDS }
-      );
-      return { key, url };
+    keys.map(async (key) => {
+      try {
+        const url = await getSignedUrl(
+          s3,
+          new GetObjectCommand({
+            Bucket: bucket,
+            Key: key
+          }),
+          { expiresIn: READ_EXPIRES_SECONDS }
+        );
+
+        return { key, url };
+      } catch (e: any) {
+        console.log("[auth media resolve] failed", {
+          key,
+          message: e?.message,
+          name: e?.name
+        });
+        return null;
+      }
     })
   );
 
-  return json(200, { items, expiresIn: READ_EXPIRES_SECONDS }, event);
+  const finalItems = items.filter(Boolean);
+
+  return json(200, { items: finalItems, expiresIn: READ_EXPIRES_SECONDS }, event);
 };

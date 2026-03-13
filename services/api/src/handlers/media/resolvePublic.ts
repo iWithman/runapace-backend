@@ -7,28 +7,41 @@ import { resolveSchema } from "../../schemas/media.schema";
 const s3 = new S3Client({});
 
 const READ_EXPIRES_SECONDS = 60 * 60 * 24 * 7;
+const PUBLIC_KEY_PREFIXES = ["avatars/", "clubs/"];
 
-const PUBLIC_KEY_PREFIXES = [
-  "avatars/",
-];
+function normalizeKey(input: string) {
+  let k = String(input || "").trim();
+  if (!k) return "";
 
-function isPublicKey(key: string) {
-  const k = String(key || "").trim();
-  if (!k) return false;
+  k = k.replace(/^https?:\/\/[^/]+\//i, "");
 
-  if (k.includes("..")) return false;
+  try {
+    k = decodeURIComponent(k);
+  } catch {}
 
-  const okPrefix = PUBLIC_KEY_PREFIXES.some((p) => k.startsWith(p));
-  if (!okPrefix) return false;
+  k = k.replace(/^\/+/, "");
+  k = k.replace(/\/{2,}/g, "/");
 
-  const lower = k.toLowerCase();
-  const okExt =
+  return k;
+}
+
+function isAllowedImageExt(key: string) {
+  const lower = key.toLowerCase();
+  return (
     lower.endsWith(".jpg") ||
     lower.endsWith(".jpeg") ||
     lower.endsWith(".png") ||
-    lower.endsWith(".webp");
+    lower.endsWith(".webp")
+  );
+}
 
-  return okExt;
+function isPublicKey(key: string) {
+  const k = normalizeKey(key);
+  if (!k) return false;
+  if (k.includes("..")) return false;
+  if (!PUBLIC_KEY_PREFIXES.some((p) => k.startsWith(p))) return false;
+  if (!isAllowedImageExt(k)) return false;
+  return true;
 }
 
 export const handler = async (event: any) => {
@@ -36,23 +49,51 @@ export const handler = async (event: any) => {
   if ((body as any).statusCode) return body;
 
   const bucket = process.env.UPLOAD_BUCKET;
-  if (!bucket) return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  if (!bucket) {
+    return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  }
 
-  const keys = (body.keys ?? []).map((k: any) => String(k)).filter(Boolean);
+  const requestedKeys = (body.keys ?? [])
+    .map((k: any) => normalizeKey(String(k)))
+    .filter(Boolean);
 
-  const safeKeys = keys.filter(isPublicKey);
-
+  const dedupedKeys = Array.from(new Set(requestedKeys));
+  const safeKeys = dedupedKeys.filter(isPublicKey);
+  const rejectedKeys = dedupedKeys.filter((k) => !isPublicKey(k));
 
   const items = await Promise.all(
     safeKeys.map(async (key) => {
-      const url = await getSignedUrl(
-        s3,
-        new GetObjectCommand({ Bucket: bucket, Key: key }),
-        { expiresIn: READ_EXPIRES_SECONDS }
-      );
-      return { key, url };
+      try {
+        const url = await getSignedUrl(
+          s3,
+          new GetObjectCommand({
+            Bucket: bucket,
+            Key: key
+          }),
+          { expiresIn: READ_EXPIRES_SECONDS }
+        );
+
+        return { key, url };
+      } catch (e: any) {
+        console.log("[public media resolve] failed", {
+          key,
+          message: e?.message,
+          name: e?.name
+        });
+        return null;
+      }
     })
   );
 
-  return json(200, { items, expiresIn: READ_EXPIRES_SECONDS }, event);
+  const finalItems = items.filter(Boolean);
+
+  return json(
+    200,
+    {
+      items: finalItems,
+      rejectedKeys,
+      expiresIn: READ_EXPIRES_SECONDS
+    },
+    event
+  );
 };

@@ -9,7 +9,13 @@ import { requireActiveUser } from "../../middleware/requireActiveUser";
 
 const s3 = new S3Client({});
 
-const UPLOAD_EXPIRES_SECONDS = 60;
+const UPLOAD_EXPIRES_SECONDS = 60 * 5;
+
+function normalizeExt(v: string) {
+  const ext = String(v || "").trim().toLowerCase().replace(/^\./, "");
+  if (ext === "jpeg") return "jpg";
+  return ext;
+}
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -22,32 +28,45 @@ export const handler = async (event: any) => {
   if ((body as any).statusCode) return body;
 
   const bucket = process.env.UPLOAD_BUCKET;
-  if (!bucket) return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  if (!bucket) {
+    return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  }
+
+  const fileExt = normalizeExt(body.fileExt);
+  const contentType = String(body.contentType || "").trim().toLowerCase();
 
   const key = (() => {
     switch (body.type) {
       case "avatar":
-        return `avatars/${authed.userId}/avatar.jpg`;
+        return `avatars/${authed.userId}/avatar.${fileExt || "jpg"}`;
 
       case "club-image":
-        return `clubs/${body.clubId}/image.jpg`;
+        return `clubs/${body.clubId}/image.${fileExt || "jpg"}`;
 
       case "event-image":
-        return `events/${body.clubId}/${body.eventId}/image.jpg`;
+        return `events/${body.clubId}/${body.eventId}/image.${fileExt || "jpg"}`;
 
       case "post-attachment":
-        return `posts/${body.clubId}/attachments/${nanoid()}.${body.fileExt}`;
-
+        return `posts/${body.clubId}/attachments/${nanoid()}.${fileExt || "jpg"}`;
     }
   })();
 
   const cmd = new PutObjectCommand({
     Bucket: bucket,
     Key: key,
-    ContentType: body.contentType,
+    ContentType: contentType
   });
 
-  const uploadUrl = await getSignedUrl(s3, cmd, { expiresIn: UPLOAD_EXPIRES_SECONDS });
+  const uploadUrl = await getSignedUrl(s3, cmd, {
+    expiresIn: UPLOAD_EXPIRES_SECONDS
+  });
 
-  return json(200, { uploadUrl, key }, event);
+  return json(
+    200,
+    {
+      uploadUrl,
+      key
+    },
+    event
+  );
 };

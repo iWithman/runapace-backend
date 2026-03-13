@@ -122,6 +122,8 @@ resources:
         CorsConfiguration:
           CorsRules:
             - AllowedOrigins:
+                # DEV origins only
+                - http://localhost:8081
                 # PROD origins only
                 - https://runapace.app
                 - https://dashboard.runapace.app
