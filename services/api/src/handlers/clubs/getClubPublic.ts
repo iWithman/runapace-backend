@@ -22,8 +22,6 @@ const toClubDetailsDto = (item: any) => ({
   experienceLevel: item.experienceLevel ?? [],
   noDrop: !!item.noDrop,
   postRunSocial: item.postRunSocial ?? null,
-  // IMPORTANT: don't return "allowed" publicly if that means gatekeeping rules/admin flags
-  // allowed: item.allowed ?? null,
   lat: typeof item.lat === "number" ? item.lat : null,
   lng: typeof item.lng === "number" ? item.lng : null,
   createdAt: item.createdAt,
@@ -31,20 +29,27 @@ const toClubDetailsDto = (item: any) => ({
 });
 
 export const handler = async (event: any) => {
-  const clubId = event.pathParameters?.clubId as string;
+  const clubId = String(event.pathParameters?.clubId ?? "").trim();
+
+  if (!clubId) return notFound("Club not found", event);
 
   const res = await ddb.send(
-    new GetCommand({ TableName: process.env.CLUBS_TABLE!, Key: { PK: clubPK(clubId) } })
+    new GetCommand({
+      TableName: process.env.CLUBS_TABLE!,
+      Key: { PK: clubPK(clubId) }
+    })
   );
 
-  if (!res.Item) return notFound("Club not found", event);
+  const item = res.Item;
+  if (!item) return notFound("Club not found", event);
 
-  // Optional: if you support private clubs, hide details unless visibility is public
-  const visibility = res.Item.visibility ?? "public";
-  if (visibility !== "public") {
-    // return limited info or notFound
+  if ((item.status ?? "active") !== "active") {
     return notFound("Club not found", event);
   }
 
-  return json(200, { club: toClubDetailsDto(res.Item) }, event);
+  if (item.deleteStatus && item.deleteStatus !== "active") {
+    return notFound("Club not found", event);
+  }
+
+  return json(200, { club: toClubDetailsDto(item) }, event);
 };

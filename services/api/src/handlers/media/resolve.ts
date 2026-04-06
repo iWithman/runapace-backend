@@ -1,4 +1,4 @@
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { requireAuth } from "../../middleware/requireAuth";
 import { errorJson, json } from "../../middleware/http";
@@ -26,6 +26,26 @@ function normalizeKey(input: string) {
   return k;
 }
 
+async function objectExists(bucket: string, key: string) {
+  try {
+    await s3.send(
+      new HeadObjectCommand({
+        Bucket: bucket,
+        Key: key
+      })
+    );
+    return true;
+  } catch (e: any) {
+    console.log("[auth media resolve] missing object", {
+      key,
+      message: e?.message,
+      name: e?.name,
+      statusCode: e?.$metadata?.httpStatusCode
+    });
+    return false;
+  }
+}
+
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
   if ((authed as any).statusCode) return authed;
@@ -49,31 +69,41 @@ export const handler = async (event: any) => {
     )
   );
 
-  const items = await Promise.all(
-    keys.map(async (key) => {
-      try {
-        const url = await getSignedUrl(
-          s3,
-          new GetObjectCommand({
-            Bucket: bucket,
-            Key: key
-          }),
-          { expiresIn: READ_EXPIRES_SECONDS }
-        );
+  const items: Array<{ key: string; url: string }> = [];
+  const rejectedKeys: string[] = [];
 
-        return { key, url };
-      } catch (e: any) {
-        console.log("[auth media resolve] failed", {
-          key,
-          message: e?.message,
-          name: e?.name
-        });
-        return null;
-      }
-    })
-  );
+  for (const key of keys) {
+    const exists = await objectExists(bucket, key);
 
-  const finalItems = items.filter(Boolean);
+    if (!exists) {
+      rejectedKeys.push(key);
+      continue;
+    }
 
-  return json(200, { items: finalItems, expiresIn: READ_EXPIRES_SECONDS }, event);
+    try {
+      const url = await getSignedUrl(
+        s3,
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key
+        }),
+        { expiresIn: READ_EXPIRES_SECONDS }
+      );
+
+      items.push({ key, url });
+    } catch (e: any) {
+      console.log("[auth media resolve] sign failed", {
+        key,
+        message: e?.message,
+        name: e?.name
+      });
+      rejectedKeys.push(key);
+    }
+  }
+
+  return json(200, {
+    items,
+    rejectedKeys,
+    expiresIn: READ_EXPIRES_SECONDS
+  }, event);
 };

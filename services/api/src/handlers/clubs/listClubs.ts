@@ -30,7 +30,7 @@ const toClubDto = (item: any) => ({
 });
 
 export const handler = async (event: any) => {
-  const limit = Math.min(Number(event.queryStringParameters?.limit || 20), 50);
+  const limit = Math.min(Number(event.queryStringParameters?.limit || 50), 100);
   const cursor = decodeCursor(event.queryStringParameters?.cursor);
 
   const homeCity = event.queryStringParameters?.homeCity?.trim();
@@ -38,12 +38,17 @@ export const handler = async (event: any) => {
   const city = homeCity || legacyCity;
 
   const filterExpression = `
-    (#status = :active)
-    AND (attribute_not_exists(deleteStatus) OR deleteStatus <> :pending)
-    AND (attribute_not_exists(visibility) OR visibility = :public)
+    (attribute_not_exists(#status) OR #status = :active)
+    AND (attribute_not_exists(#deleteStatus) OR #deleteStatus <> :pending)
+    AND (attribute_not_exists(#visibility) OR #visibility = :public)
   `.trim();
 
-  const exprNames = { "#status": "status" };
+  const exprNames = {
+    "#status": "status",
+    "#deleteStatus": "deleteStatus",
+    "#visibility": "visibility"
+  };
+
   const exprValues = {
     ":active": "active",
     ":pending": "pending_delete",
@@ -56,16 +61,25 @@ export const handler = async (event: any) => {
         TableName: process.env.CLUBS_TABLE!,
         IndexName: "GSI1",
         KeyConditionExpression: "GSI1PK = :pk",
-        ExpressionAttributeValues: { ":pk": `CITY#${city}`, ...exprValues },
         ExpressionAttributeNames: exprNames,
+        ExpressionAttributeValues: {
+          ":pk": `CITY#${city}`,
+          ...exprValues
+        },
         FilterExpression: filterExpression,
         Limit: limit,
         ExclusiveStartKey: cursor
       })
     );
 
-    const items = (res.Items || []).map(toClubDto);
-    return json(200, { items, nextCursor: encodeCursor(res.LastEvaluatedKey) }, event);
+    return json(
+      200,
+      {
+        items: (res.Items || []).map(toClubDto),
+        nextCursor: encodeCursor(res.LastEvaluatedKey)
+      },
+      event
+    );
   }
 
   const res = await ddb.send(
@@ -79,6 +93,14 @@ export const handler = async (event: any) => {
     })
   );
 
-  const items = (res.Items || []).map(toClubDto);
-  return json(200, { items, nextCursor: encodeCursor(res.LastEvaluatedKey) }, event);
+
+
+  return json(
+    200,
+    {
+      items: (res.Items || []).map(toClubDto),
+      nextCursor: encodeCursor(res.LastEvaluatedKey)
+    },
+    event
+  );
 };

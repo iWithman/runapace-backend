@@ -26,6 +26,16 @@ import { getClubById } from "../../middleware/requireClubOwner";
 import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
 import { putClubActivity } from "../../services/clubFeedService";
 
+const getUserIdFromUserItem = (item: any): string | null => {
+  const direct = String(item?.userId ?? "").trim();
+  if (direct) return direct;
+
+  const pk = String(item?.PK ?? "").trim();
+  if (pk.startsWith("USER#")) return pk.slice(5);
+
+  return null;
+};
+
 const findUserByEmailLower = async (emailLower: string) => {
   const res = await ddb.send(
     new QueryCommand({
@@ -130,14 +140,15 @@ export const handler = async (event: any) => {
     }
 
     const invitedUser = await findUserByEmailLower(emailLower);
+    const invitedUserId = getUserIdFromUserItem(invitedUser);
 
-    if (invitedUser?.userId) {
+    if (invitedUserId) {
       const mem = await ddb.send(
         new GetCommand({
           TableName: process.env.CLUB_MEMBERS_TABLE!,
           Key: {
             PK: clubMembersPK(clubId),
-            SK: clubMembersSK(invitedUser.userId)
+            SK: clubMembersSK(invitedUserId)
           }
         })
       );
@@ -203,7 +214,7 @@ export const handler = async (event: any) => {
        console.error("club feed write failed (NEW_MEMBER):", e);
      }
 
-    if (invitedUser?.userId && invitedUser.userId !== authed.userId) {
+    if (invitedUserId && invitedUserId !== authed.userId) {
       try {
         const actor = {
           displayName: inviter?.displayName ?? null,
@@ -214,7 +225,7 @@ export const handler = async (event: any) => {
         const clubName = club?.name ?? "a club";
 
         const notif = buildNotification({
-          userId: invitedUser.userId,
+          userId: invitedUser,
           actorUserId: authed.userId,
           actor,
           type: "CLUB_INVITE",
