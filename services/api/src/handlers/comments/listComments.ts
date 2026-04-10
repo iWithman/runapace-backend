@@ -40,7 +40,8 @@ export const handler = async (event: any) => {
     author: {
       userId: c.authorUserId,
       displayName: c.authorDisplayName,
-      avatarKey: c.authorAvatarKey
+      avatarKey: c.authorAvatarKey,
+      avatarUrl: c.authorAvatarUrl
     }
   }));
 

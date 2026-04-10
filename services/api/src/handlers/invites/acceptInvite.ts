@@ -106,6 +106,7 @@ export const handler = async (event: any) => {
 
                 displayName: user?.displayName ?? null,
                 avatarKey: user?.avatarKey ?? null,
+                avatarUrl: user?.avatarUrl ?? null,
                 email: user?.email ?? null,
                 phoneNumber: user?.phoneNumber ?? null,
                 bibId: user?.bibId ?? null
@@ -154,11 +155,13 @@ export const handler = async (event: any) => {
         clubId,
         clubName: invite.clubName ?? null,
         clubImageKey: invite.clubImageKey ?? null, // if you store it on invite; otherwise hydrate club once
+        clubImageUrl: invite.clubImageUrl ?? null,
         type: "INVITE_ACCEPTED",
         createdAtISO: joinedAt,
         actorUserId: authed.userId,
         actorDisplayName: user?.displayName ?? "Runner",
         actorAvatarKey: user?.avatarKey ?? null,
+        actorAvatarUrl: user?.avatarUrl ?? null,
         route: `/clubs/${clubId}/members/${authed.userId}`,
         metadata: { action: "invite_accepted", inviteId: invite.inviteId ?? null }
       });

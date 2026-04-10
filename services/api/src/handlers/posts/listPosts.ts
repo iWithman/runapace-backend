@@ -67,7 +67,8 @@ export const handler = async (event: any) => {
       author: {
         userId: p.userId,
         displayName: p.displayName ?? null,
-        avatarKey: p.avatarKey ?? null
+        avatarKey: p.avatarKey ?? null,
+        avatarUrl: p.avatarUrl ?? null
       },
       likeCount: p.likeCount ?? 0,
       commentCount: p.commentCount ?? 0,

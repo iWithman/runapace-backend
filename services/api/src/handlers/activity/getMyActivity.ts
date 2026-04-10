@@ -62,6 +62,7 @@ export const handler = async (event: any) => {
           startsAt: String(it.startAt),
           locationLabel: it.locationLabel ?? null,
           clubImageKey: it.clubImageKey ?? null,
+          clubImageUrl: it.clubImageUrl ?? null,
           rsvpStatus: "going"
         };
       }
@@ -99,6 +100,7 @@ export const handler = async (event: any) => {
             startsAt: c.startAt ?? null,
             locationLabel: c.locationLabel ?? null,
             clubImageKey: c.clubImageKey ?? null,
+            clubImageUrl: c.clubImageUrl ?? null,
             attended: true,
             checkedInAt: c.checkedInAt ?? null
           };

@@ -11,6 +11,7 @@ export const patchMeSchema = z.object({
     .optional(),
 
   avatarKey: z.string().max(500).optional(),
+  avatarUrl: z.string().max(500).nullable().optional(),
   about: z.string().max(500).nullable().optional(),
   pace: z.string().max(40).nullable().optional(),
   runTypes: z.array(z.string().min(1).max(30)).max(20).nullable().optional(),

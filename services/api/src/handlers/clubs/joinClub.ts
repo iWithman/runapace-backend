@@ -122,12 +122,14 @@ export const handler = async (event: any) => {
     const homeCityLower = lower(homeCity);
 
     const avatarKey = me?.avatarKey ?? null;
+    const avatarUrl = me?.avatarUrl ?? null;
 
     const bibId = me?.bibId ?? null;
     const bibNormalized = bibNorm(bibId != null ? String(bibId) : "");
 
     const clubName = club?.name ?? null;
     const clubImageKey = club?.imageKey ?? null;
+    const clubImageUrl = club?.imageUrl ?? null;
 
     // ---- GSIs
     const gsi1pk = clubMembersGsiPK(authed.userId); // USER#id
@@ -155,12 +157,14 @@ export const handler = async (event: any) => {
 
       clubName,
       clubImageKey,
+      clubImageUrl,
 
       displayName,
       displayNameLower,
       homeCity,
       homeCityLower,
       avatarKey,
+      avatarUrl,
       bibId,
       bibNormalized,
 

@@ -6,6 +6,7 @@ export type Actor = {
   displayName?: string | null;
   email?: string | null;
   avatarKey?: string | null;
+  avatarUrl?: string | null;
 };
 
 export async function getActorForUser(

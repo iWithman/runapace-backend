@@ -2,7 +2,7 @@ import { GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 
 import { ddb } from "../../db/dynamo";
-import { eventPK, eventSK, userPK } from "../../db/keys";
+import { clubPK, eventPK, eventSK, userPK } from "../../db/keys";
 
 import { requireAuth } from "../../middleware/requireAuth";
 import { forbidden, json, errorJson, planLimit } from "../../middleware/http";
@@ -63,7 +63,18 @@ async function countUpcomingActiveEvents(clubId: string, nowIso: string) {
   return count;
 }
 
+
 export const handler = async (event: any) => {
+  const CLUBS_TABLE = process.env.CLUBS_TABLE!;
+  
+  const clubRes = await ddb.send(
+    new GetCommand({
+      TableName: CLUBS_TABLE!,
+      Key: { PK: clubPK(clubId) }
+    })
+  );
+  const club = clubRes.Item as any;
+
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
@@ -162,11 +173,13 @@ export const handler = async (event: any) => {
         clubId,
         clubName: club?.name ?? null,
         clubImageKey: club?.imageKey ?? null,
+        clubImageUrl: club?.imageUrl ?? null,
         type: "EVENT_CREATED",
         createdAtISO: createdAt,
         actorUserId: authed.userId,
         actorDisplayName: user?.displayName ?? "Runner",
         actorAvatarKey: user?.avatarKey ?? null,
+        actorAvatarUrl: user?.avatarUrl ?? null,
         eventId,
         title: body.title ?? null,
         startsAtISO: body.startAt ?? null,

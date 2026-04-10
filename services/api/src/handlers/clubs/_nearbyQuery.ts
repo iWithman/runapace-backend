@@ -1,6 +1,7 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { geoPrefixesCoveringRadius, haversineMiles } from "../../utils/geo";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 type ClubStatus = "active" | "inactive";
 
@@ -28,14 +29,17 @@ type ClubCard = {
   distanceMiles: number;
 };
 
-const toClubCard = (item: any): Omit<ClubCard, "distanceMiles"> => ({
+const toClubCard = async (
+  item: any,
+  bucket: string
+): Promise<Omit<ClubCard, "distanceMiles">> => ({
   clubId: item.clubId,
   ownerUserId: item.ownerUserId,
   name: item.name,
   homeCity: item.homeCity ?? item.city ?? null,
   about: item.about ?? "",
   imageKey: item.imageKey ?? null,
-  imageUrl: item.imageUrl ?? null,
+  imageUrl: await signPublicMediaUrl(bucket, item.imageKey),
   memberCount: item.memberCount ?? 0,
   allowMemberPosts: !!item.allowMemberPosts,
   visibility: item.visibility ?? "public",
@@ -56,7 +60,6 @@ function isDiscoverableForNearby(item: any) {
 
   if (status !== "active") return false;
   if (deleteStatus === "pending_delete") return false;
-
   if (visibility !== "public") return false;
 
   return true;
@@ -74,6 +77,11 @@ export async function queryNearbyClubs(params: {
   const limit = Math.min(Math.max(params.limit, 1), 100);
   const exclude = params.excludeClubIds ?? new Set<string>();
 
+  const bucket = process.env.UPLOAD_BUCKET;
+  if (!bucket) {
+    throw new Error("Missing UPLOAD_BUCKET");
+  }
+
   const geoPKs = geoPrefixesCoveringRadius(lat, lng, radiusMiles);
 
   const seen = new Set<string>();
@@ -88,7 +96,7 @@ export async function queryNearbyClubs(params: {
         ExpressionAttributeValues: { ":pk": pk },
         Limit: 200,
         ProjectionExpression:
-          "clubId, ownerUserId, #name, homeCity, city, about, imageKey, imageUrl, memberCount, allowMemberPosts, visibility, #status, deleteStatus, purgeAt, meetupLocation, lat, lng, createdAt, updatedAt",
+          "clubId, ownerUserId, #name, homeCity, city, about, imageKey, memberCount, allowMemberPosts, visibility, #status, deleteStatus, purgeAt, meetupLocation, lat, lng, createdAt, updatedAt",
         ExpressionAttributeNames: { "#name": "name", "#status": "status" }
       })
     );
@@ -104,12 +112,20 @@ export async function queryNearbyClubs(params: {
     }
   }
 
-  return candidates
-    .filter((c) => typeof c.lat === "number" && typeof c.lng === "number")
-    .map((c) => {
-      const distanceMiles = haversineMiles(lat, lng, c.lat, c.lng);
-      return { ...toClubCard(c), distanceMiles: Number(distanceMiles.toFixed(2)) };
-    })
+  const withUrls = await Promise.all(
+    candidates
+      .filter((c) => typeof c.lat === "number" && typeof c.lng === "number")
+      .map(async (c) => {
+        const distanceMiles = haversineMiles(lat, lng, c.lat, c.lng);
+        const base = await toClubCard(c, bucket);
+        return {
+          ...base,
+          distanceMiles: Number(distanceMiles.toFixed(2))
+        };
+      })
+  );
+
+  return withUrls
     .filter((c) => c.distanceMiles <= radiusMiles)
     .sort((a, b) => a.distanceMiles - b.distanceMiles)
     .slice(0, limit);

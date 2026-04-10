@@ -1,11 +1,10 @@
-// src/handlers/members/getMemberProfile.handler.ts
-
 import { BatchGetCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { clubMembersGsiPK, clubPK, userPK } from "../../db/keys";
 import { requireAuth } from "../../middleware/requireAuth";
 import { errorJson, json, notFound } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 type Role = "owner" | "admin" | "editor" | "moderator" | "member" | "none";
 
@@ -30,9 +29,13 @@ export const handler = async (event: any) => {
   const active = await requireActiveUser(event, authed.userId);
   if ((active as any).statusCode) return active;
 
-
   const targetUserId = event.pathParameters?.userId as string;
   if (!targetUserId) return errorJson(400, "BAD_REQUEST", "Missing userId", event);
+
+  const bucket = process.env.UPLOAD_BUCKET;
+  if (!bucket) {
+    return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  }
 
   const userRes = await ddb.send(
     new GetCommand({
@@ -40,7 +43,7 @@ export const handler = async (event: any) => {
       Key: { PK: userPK(targetUserId) },
       ProjectionExpression:
         "userId, bibId, displayName, avatarKey, about, pace, runTypes, availability, homeCity, createdAt, #status, profileVisibility",
-      ExpressionAttributeNames: { "#status": "status" },
+      ExpressionAttributeNames: { "#status": "status" }
     })
   );
 
@@ -74,15 +77,14 @@ export const handler = async (event: any) => {
       role: (m.role as Role) ?? "member",
       joinedAt: m.joinedAt ?? null,
       name: m.clubName ?? null,
-      imageKey: m.clubImageKey ?? null
+      imageKey: m.clubImageKey ?? null,
+      imageUrl: null as string | null
     }))
     .filter((c: any) => !!c.clubId);
 
-  // Backfill missing name/imageKey by BatchGet on ClubsTable
   const missing = clubs.filter((c: any) => !c.name || !c.imageKey);
   if (missing.length) {
     const keys = missing.map((c: any) => ({ PK: clubPK(String(c.clubId)) }));
-
     const clubsById: Record<string, any> = {};
 
     for (const batch of chunk(keys, 100)) {
@@ -112,12 +114,21 @@ export const handler = async (event: any) => {
     }
   }
 
-  clubs.sort((a: any, b: any) => {
+  const clubsWithUrls = await Promise.all(
+    clubs.map(async (c: any) => ({
+      ...c,
+      imageUrl: await signPublicMediaUrl(bucket, c.imageKey)
+    }))
+  );
+
+  clubsWithUrls.sort((a: any, b: any) => {
     const ra = roleRank[String(a.role ?? "member")] ?? 99;
     const rb = roleRank[String(b.role ?? "member")] ?? 99;
     if (ra !== rb) return ra - rb;
     return String(a.name ?? "").localeCompare(String(b.name ?? ""));
   });
+
+  const avatarUrl = await signPublicMediaUrl(bucket, u.avatarKey);
 
   return json(
     200,
@@ -127,18 +138,17 @@ export const handler = async (event: any) => {
         bibId: u.bibId ?? null,
         displayName: u.displayName ?? null,
         avatarKey: u.avatarKey ?? null,
+        avatarUrl,
         about: u.about ?? null,
         pace: u.pace ?? null,
         runTypes: u.runTypes ?? [],
         availability: u.availability ?? [],
         homeCity: u.homeCity ?? null,
         joinedAt: u.createdAt ?? null,
-        clubs,
-
-        // privacy: never expose these globally
+        clubs: clubsWithUrls,
         email: null,
         phoneNumber: null
-      },
+      }
     },
     event
   );

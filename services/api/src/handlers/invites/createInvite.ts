@@ -132,7 +132,8 @@ export const handler = async (event: any) => {
           invitedBy: {
             userId: i.invitedByUserId ?? i.createdByUserId ?? null,
             displayName: i.invitedByDisplayName ?? null,
-            avatarKey: i.invitedByAvatarKey ?? null
+            avatarKey: i.invitedByAvatarKey ?? null,
+            avatarUrl: i.invitedByAvatarUrl ?? null
           }
         }
       };
@@ -187,7 +188,8 @@ export const handler = async (event: any) => {
 
           invitedByUserId: authed.userId,
           invitedByDisplayName: inviter?.displayName ?? null,
-          invitedByAvatarKey: inviter?.avatarKey ?? null
+          invitedByAvatarKey: inviter?.avatarKey ?? null,
+          invitedByAvatarUrl: inviter?.avatarUrl ?? null
         }
       })
     );
@@ -197,11 +199,13 @@ export const handler = async (event: any) => {
         clubId,
         clubName: club?.name ?? null,
         clubImageKey: club?.imageKey ?? null,
+        clubImageUrl: club?.imageUrl ?? null,
         type: "INVITE_SENT",
         createdAtISO: createdAt,
         actorUserId: authed.userId,
         actorDisplayName: inviter?.displayName ?? "Runner",
         actorAvatarKey: inviter?.avatarKey ?? null,
+        actorAvatarUrl: inviter?.avatarUrl ?? null,
         route: `/clubs/${clubId}/members`,
         metadata: {
           action: "invite_sent",

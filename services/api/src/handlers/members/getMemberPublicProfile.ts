@@ -2,6 +2,7 @@ import { BatchGetCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb
 import { ddb } from "../../db/dynamo";
 import { clubMembersGsiPK, clubPK, userPK } from "../../db/keys";
 import { errorJson, json, notFound } from "../../middleware/http";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 type Role = "owner" | "admin" | "editor" | "moderator" | "member" | "none";
 
@@ -16,6 +17,11 @@ export const handler = async (event: any) => {
     const targetUserId = String(event.pathParameters?.userId ?? "").trim();
     if (!targetUserId) return errorJson(400, "BAD_REQUEST", "Missing userId", event);
 
+    const bucket = process.env.UPLOAD_BUCKET;
+    if (!bucket) {
+      return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+    }
+
     const userRes = await ddb.send(
       new GetCommand({
         TableName: process.env.USERS_TABLE!,
@@ -27,14 +33,11 @@ export const handler = async (event: any) => {
 
     const u: any = userRes.Item;
 
-    // Hide pending_delete/disabled/purged users from public profiles
     if ((u.status ?? "active") !== "active") return notFound("User not found", event);
 
-    // Hide private profiles
     const visibility = u.profileVisibility ?? "public";
     if (visibility === "private") return notFound("User not found", event);
 
-    // clubs (based on memberships)
     const membershipsRes = await ddb.send(
       new QueryCommand({
         TableName: process.env.CLUB_MEMBERS_TABLE!,
@@ -70,22 +73,30 @@ export const handler = async (event: any) => {
       for (const c of clubs) clubsById[String(c.clubId)] = c;
     }
 
-    const clubs = memberships
-      .map((m) => {
-        const clubId = m.clubId ?? null;
-        if (!clubId) return null;
+    const clubs = (
+      await Promise.all(
+        memberships.map(async (m) => {
+          const clubId = m.clubId ?? null;
+          if (!clubId) return null;
 
-        const club = clubsById[String(clubId)];
-        if (!club) return null;
+          const club = clubsById[String(clubId)];
+          if (!club) return null;
 
-        return {
-          clubId: String(clubId),
-          name: club?.name ?? null,
-          imageKey: club?.imageKey ?? null,
-          role: (m.role as Role) ?? "member"
-        };
-      })
-      .filter(Boolean);
+          const imageKey = club?.imageKey ?? null;
+
+          return {
+            clubId: String(clubId),
+            name: club?.name ?? null,
+            imageKey,
+            imageUrl: await signPublicMediaUrl(bucket, imageKey),
+            role: (m.role as Role) ?? "member"
+          };
+        })
+      )
+    ).filter(Boolean);
+
+    const avatarKey = u.avatarKey ?? null;
+    const avatarUrl = await signPublicMediaUrl(bucket, avatarKey);
 
     return json(
       200,
@@ -94,7 +105,8 @@ export const handler = async (event: any) => {
           userId: targetUserId,
           bibId: u.bibId ?? null,
           displayName: u.displayName ?? null,
-          avatarKey: u.avatarKey ?? null,
+          avatarKey,
+          avatarUrl,
           about: u.about ?? null,
           pace: u.pace ?? null,
           runTypes: u.runTypes ?? [],
@@ -102,8 +114,6 @@ export const handler = async (event: any) => {
           homeCity: u.homeCity ?? null,
           joinedAt: u.createdAt ?? null,
           clubs,
-
-          // ✅ public: do not expose
           email: null,
           phoneNumber: null
         }

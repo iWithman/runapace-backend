@@ -4,9 +4,11 @@ import { decodeCursor, encodeCursor } from "../../utils/cursor";
 import { requireAuth } from "../../middleware/requireAuth";
 import { errorJson, json } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 const bibNorm = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
+const bibPad6 = (digits: string) => digits.padStart(6, "0");
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
@@ -15,16 +17,21 @@ export const handler = async (event: any) => {
   const active = await requireActiveUser(event, authed.userId);
   if ((active as any).statusCode) return active;
 
+  const bucket = process.env.UPLOAD_BUCKET;
+  if (!bucket) {
+    return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  }
+
   const qs = event.queryStringParameters || {};
 
-  const query = lower(qs.query);
+  const query = lower(qs.query ?? qs.q);
   const cityLower = lower(qs.city);
-  const bib = bibNorm(qs.bib);
+  const bibRaw = bibNorm(qs.bib);
 
   const limit = Math.min(Number(qs.limit || 20), 50);
   const cursor = decodeCursor(qs.cursor);
 
-  if (!query && !cityLower && !bib) {
+  if (!query && !cityLower && !bibRaw) {
     return errorJson(400, "BAD_REQUEST", "Provide query, city, or bib", event);
   }
 
@@ -32,23 +39,19 @@ export const handler = async (event: any) => {
   let KeyConditionExpression = "";
   let ExpressionAttributeValues: Record<string, any> = {};
 
-  // bib search
-  if (bib) {
+  if (bibRaw) {
+    const bib = bibPad6(bibRaw);
     IndexName = "GSI4";
     KeyConditionExpression = "GSI4PK = :pk AND begins_with(GSI4SK, :sk)";
     ExpressionAttributeValues = { ":pk": "USERS", ":sk": `BIB#${bib}` };
-  }
-  // city (+ optional name prefix)
-  else if (cityLower) {
+  } else if (cityLower) {
     IndexName = "GSI3";
     KeyConditionExpression = "GSI3PK = :pk AND begins_with(GSI3SK, :sk)";
     ExpressionAttributeValues = {
       ":pk": `USERS#CITY#${cityLower}`,
-      ":sk": `NAME#${query || ""}`,
+      ":sk": `NAME#${query || ""}`
     };
-  }
-  // name prefix
-  else {
+  } else {
     IndexName = "GSI2";
     KeyConditionExpression = "GSI2PK = :pk AND begins_with(GSI2SK, :sk)";
     ExpressionAttributeValues = { ":pk": "USERS", ":sk": `NAME#${query}` };
@@ -65,23 +68,29 @@ export const handler = async (event: any) => {
     })
   );
 
-  const items = (res.Items || []).map((u: any) => {
-    // ✅ hide disabled users from global search
-    if ((u.status ?? "active") !== "active") return null;
+  const items = (
+    await Promise.all(
+      (res.Items || []).map(async (u: any) => {
+        if ((u.status ?? "active") !== "active") return null;
+        if ((u.deleteStatus ?? null) === "pending_delete") return null;
 
-    const visibility = u.profileVisibility ?? "public";
-    if (visibility === "private") return null;
+        const visibility = u.profileVisibility ?? "public";
+        if (visibility === "private") return null;
 
-    return {
-      userId: u.userId ?? String(u.PK || "").replace(/^USER#/, ""),
-      displayName: u.displayName ?? null,
-      avatarKey: u.avatarKey ?? null,
-      homeCity: u.homeCity ?? null,
-      bibId: u.bibId ?? null,
-      pace: u.showPace ? (u.pace ?? null) : null
-    };
-  }).filter(Boolean);
+        const avatarKey = u.avatarKey ?? null;
 
+        return {
+          userId: u.userId ?? String(u.PK || "").replace(/^USER#/, ""),
+          displayName: u.displayName ?? null,
+          avatarKey,
+          avatarUrl: await signPublicMediaUrl(bucket, avatarKey),
+          homeCity: u.homeCity ?? null,
+          bibId: u.bibId ?? null,
+          pace: u.showPace ? (u.pace ?? null) : null
+        };
+      })
+    )
+  ).filter(Boolean);
 
   return json(
     200,

@@ -143,6 +143,7 @@ export const handler = async (event: any) => {
           : ev.location?.placeName || ev.location?.address1 || ev.location?.name || null;
 
       const clubImageKey = ev.clubImageKey ?? null;
+      const clubImageUrl = ev.clubImageUrl ?? null;
 
       // Only update if we have something meaningful
       if (!startAt && !title && !locationLabel && !clubImageKey) continue;

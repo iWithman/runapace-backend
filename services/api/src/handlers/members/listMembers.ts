@@ -1,4 +1,3 @@
-// src/handlers/members/listMembers.handler.ts
 import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { decodeCursor, encodeCursor } from "../../utils/cursor";
@@ -6,6 +5,7 @@ import { requireAuth } from "../../middleware/requireAuth";
 import { errorJson, json } from "../../middleware/http";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
 import { userPK } from "../../db/keys";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 
@@ -24,6 +24,11 @@ export const handler = async (event: any) => {
 
   const active = await requireActiveUser(event, authed.userId);
   if ((active as any).statusCode) return active;
+
+  const bucket = process.env.UPLOAD_BUCKET;
+  if (!bucket) {
+    return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  }
 
   const qs = event.queryStringParameters || {};
 
@@ -105,28 +110,32 @@ export const handler = async (event: any) => {
     }
   }
 
-  const items = userIds
-    .map((id) => {
-      const u = usersById[id];
-      if (!u) return null;
-      
-      if ((u.deleteStatus ?? null) === "pending_delete") return null;
+  const items = (
+    await Promise.all(
+      userIds.map(async (id) => {
+        const u = usersById[id];
+        if (!u) return null;
 
-      if ((u.status ?? "active") !== "active") return null;
+        if ((u.deleteStatus ?? null) === "pending_delete") return null;
+        if ((u.status ?? "active") !== "active") return null;
 
-      const visibility = u.profileVisibility ?? "public";
-      if (visibility === "private") return null;
+        const visibility = u.profileVisibility ?? "public";
+        if (visibility === "private") return null;
 
-      return {
-        userId: id,
-        displayName: u.displayName ?? null,
-        avatarKey: u.avatarKey ?? null,
-        homeCity: u.homeCity ?? null,
-        bibId: u.bibId ?? null,
-        pace: u.showPace ? (u.pace ?? null) : null
-      };
-    })
-    .filter(Boolean);
+        const avatarKey = u.avatarKey ?? null;
+
+        return {
+          userId: id,
+          displayName: u.displayName ?? null,
+          avatarKey,
+          avatarUrl: await signPublicMediaUrl(bucket, avatarKey),
+          homeCity: u.homeCity ?? null,
+          bibId: u.bibId ?? null,
+          pace: u.showPace ? (u.pace ?? null) : null
+        };
+      })
+    )
+  ).filter(Boolean);
 
   return json(
     200,

@@ -26,7 +26,8 @@ export const handler = async (event: any) => {
       author: {
         userId: currentPost.authorUserId ?? currentPost.userId ?? null,
         displayName: currentPost.displayName ?? currentPost.authorDisplayName ?? null,
-        avatarKey: currentPost.avatarKey ?? currentPost.authorAvatarKey ?? null
+        avatarKey: currentPost.avatarKey ?? currentPost.authorAvatarKey ?? null,
+        avatarUrl: currentPost.avatarUrl ?? currentPost.authorAvatarUrl ?? null,
       }
     } 
 

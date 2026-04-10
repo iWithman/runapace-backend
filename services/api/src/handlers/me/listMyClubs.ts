@@ -6,10 +6,12 @@ import { clubMembersGsiPK, clubPK } from "../../db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
 import { chunk } from "../../utils/batch";
 import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 function parseClubIdFromClubSk(sk: string) {
   return sk?.startsWith("CLUB#") ? sk.slice("CLUB#".length) : sk;
 }
+
 
 export const handler = async (event: any) => {
   try {
@@ -28,7 +30,7 @@ export const handler = async (event: any) => {
         IndexName: "GSI1",
         KeyConditionExpression: "GSI1PK = :pk",
         ExpressionAttributeValues: {
-          ":pk": clubMembersGsiPK(authed.userId),
+          ":pk": clubMembersGsiPK(authed.userId)
         },
         Limit: limit,
         ExclusiveStartKey: cursor
@@ -71,27 +73,32 @@ export const handler = async (event: any) => {
       }
     }
 
-    const items = memberships
-      .map((m) => {
-        const clubId = String(m.clubId || parseClubIdFromClubSk(m.GSI1SK || m.SK));
-        const club = clubMap.get(clubId);
-        if (!club) return null;
+    const bucket = process.env.UPLOAD_BUCKET!;
+    const items = (
+      await Promise.all(
+        memberships.map(async (m) => {
+          const clubId = String(m.clubId || parseClubIdFromClubSk(m.GSI1SK || m.SK));
+          const club = clubMap.get(clubId);
+          if (!club) return null;
 
-        return {
-          clubId,
-          name: club.name ?? null,
-          homeCity: club.homeCity ?? club.city ?? null,
-          imageUrl: club.imageUrl ?? null,
-          imageKey: club.imageKey ?? null,
-          status: club.status ?? "active",
-          deleteStatus: club.deleteStatus ?? null,
-          deletedAt: club.deletedAt ?? null,
-          purgeAt: club.purgeAt ?? null,
-          memberCount: club.memberCount ?? 0,
-          myRole: m.role ?? "member"
-        };
-      })
-      .filter(Boolean);
+          const imageUrl = await signPublicMediaUrl(bucket, club.imageKey);
+
+          return {
+            clubId,
+            name: club.name ?? null,
+            homeCity: club.homeCity ?? club.city ?? null,
+            imageKey: club.imageKey ?? null,
+            imageUrl,
+            status: club.status ?? "active",
+            deleteStatus: club.deleteStatus ?? null,
+            deletedAt: club.deletedAt ?? null,
+            purgeAt: club.purgeAt ?? null,
+            memberCount: club.memberCount ?? 0,
+            myRole: m.role ?? "member"
+          };
+        })
+      )
+    ).filter(Boolean);
 
     return json(
       200,

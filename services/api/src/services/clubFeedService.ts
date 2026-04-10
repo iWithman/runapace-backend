@@ -32,6 +32,7 @@ export async function putClubActivity(input: any) {
         clubId: input.clubId,
         clubName: input.clubName ?? null,
         clubImageKey: input.clubImageKey ?? null,
+        clubImageUrl: input.clubImageUrl ?? null,
 
         type: input.type,
         createdAt: input.createdAtISO,
@@ -39,6 +40,7 @@ export async function putClubActivity(input: any) {
         actorUserId: input.actorUserId ?? null,
         actorDisplayName: input.actorDisplayName ?? null,
         actorAvatarKey: input.actorAvatarKey ?? null,
+        actorAvatarUrl: input.actorAvatarUrl ?? null,
 
         postId: input.postId ?? null,
         content: input.content ?? null,

@@ -58,6 +58,7 @@ export const handler = async (event: any) => {
     authorUserId: authed.userId,
     authorDisplayName: actor.displayName ?? "Runner",
     authorAvatarKey: actor.avatarKey ?? null,
+    authorAvatarUrl: actor.avatarUrl ?? null,
 
     content: body.content,
     createdAt

@@ -3,10 +3,12 @@ import { ddb } from "../../db/dynamo";
 import { clubMembersPK, userPK } from "../../db/keys";
 import { decodeCursor, encodeCursor } from "../../utils/cursor";
 import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json } from "../../middleware/http";
+import { forbidden, errorJson, json } from "../../middleware/http";
 import { getUserRole } from "../../services/authzService";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
+
 const chunk = <T,>(arr: T[], size: number) => {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -16,6 +18,11 @@ const chunk = <T,>(arr: T[], size: number) => {
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
   if ((authed as any).statusCode) return authed;
+
+  const bucket = process.env.UPLOAD_BUCKET;
+  if (!bucket) {
+    return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+  }
 
   const clubId = event.pathParameters?.clubId as string;
   if (!clubId) return forbidden("Missing clubId", event);
@@ -30,7 +37,6 @@ export const handler = async (event: any) => {
   const cursor = decodeCursor(qs.cursor);
 
   const pk = clubMembersPK(clubId);
-
   const fetchLimit = Math.min(limit * 3, 250);
 
   const res = await ddb.send(
@@ -78,38 +84,42 @@ export const handler = async (event: any) => {
     for (const u of users) usersById[String(u.userId)] = u;
   }
 
-  const items = memberships
-    .map((m) => {
-      const u = usersById[String(m.userId)];
-      if (!u) return null;
+  const items = (
+    await Promise.all(
+      memberships.map(async (m) => {
+        const u = usersById[String(m.userId)];
+        if (!u) return null;
 
-      if ((u.status ?? "active") !== "active") return null;
-      if ((u.deleteStatus ?? null) === "pending_delete") return null;
+        if ((u.status ?? "active") !== "active") return null;
+        if ((u.deleteStatus ?? null) === "pending_delete") return null;
 
-      const displayName = m.displayName ?? u.displayName ?? null;
+        const displayName = m.displayName ?? u.displayName ?? null;
 
-      if (query && query.length) {
-        const dn = String(displayName ?? "").toLowerCase();
-        if (!dn.includes(query)) return null;
-      }
+        if (query && query.length) {
+          const dn = String(displayName ?? "").toLowerCase();
+          if (!dn.includes(query)) return null;
+        }
 
-      const showPace = m.showPace ?? u.showPace ?? false;
+        const showPace = m.showPace ?? u.showPace ?? false;
+        const avatarKey = m.avatarKey ?? u.avatarKey ?? null;
 
-      return {
-        clubId,
-        userId: m.userId,
-        role: m.role,
-        status: m.status ?? "active",
-        joinedAt: m.joinedAt ?? null,
-        bibId: m.bibId ?? u.bibId ?? null,
-        displayName,
-        avatarKey: m.avatarKey ?? u.avatarKey ?? null,
-        homeCity: m.homeCity ?? u.homeCity ?? null,
-        pace: showPace ? (m.pace ?? u.pace ?? null) : null,
-        showPace
-      };
-    })
-    .filter(Boolean) as any[];
+        return {
+          clubId,
+          userId: m.userId,
+          role: m.role,
+          status: m.status ?? "active",
+          joinedAt: m.joinedAt ?? null,
+          bibId: m.bibId ?? u.bibId ?? null,
+          displayName,
+          avatarKey,
+          avatarUrl: await signPublicMediaUrl(bucket, avatarKey),
+          homeCity: m.homeCity ?? u.homeCity ?? null,
+          pace: showPace ? (m.pace ?? u.pace ?? null) : null,
+          showPace
+        };
+      })
+    )
+  ).filter(Boolean) as any[];
 
   return json(
     200,

@@ -5,8 +5,10 @@ import { json, errorJson } from "../../middleware/http";
 import { nowISO } from "../../utils/now";
 import { userPK } from "../../db/keys";
 import { restorePendingDeleteUser } from "../../services/accountRestoreService";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
+
 const bibPad6 = (bibId: number | null | undefined) => {
   if (typeof bibId !== "number") return null;
   return String(bibId).padStart(6, "0");
@@ -29,7 +31,12 @@ const nextBibId = async (): Promise<number> => {
   return bibId;
 };
 
-const toUserDto = (item: any, claimsEmail?: string, claimsPhone?: string) => {
+const toUserDto = (
+  item: any,
+  claimsEmail?: string,
+  claimsPhone?: string,
+  avatarUrl?: string | null
+) => {
   const showEmail = item.showEmail === true;
   const showPhoneNumber = item.showPhoneNumber === true;
 
@@ -41,6 +48,7 @@ const toUserDto = (item: any, claimsEmail?: string, claimsPhone?: string) => {
     bibId: item.bibId,
     displayName: item.displayName ?? null,
     avatarKey: item.avatarKey ?? null,
+    avatarUrl: avatarUrl ?? null,
     about: item.about ?? null,
     pace: item.pace ?? null,
     runTypes: item.runTypes ?? [],
@@ -93,6 +101,11 @@ export const handler = async (event: any) => {
     const { userId, email, phoneNumber, cognitoUsername } = authed;
     const now = nowISO();
     const emailLower = email ? email.toLowerCase() : null;
+    const bucket = process.env.UPLOAD_BUCKET;
+
+    if (!bucket) {
+      return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+    }
 
     const existing = await ddb.send(
       new GetCommand({
@@ -122,7 +135,7 @@ export const handler = async (event: any) => {
 
         const restored = await restorePendingDeleteUser({
           userId,
-          now,
+          now
         });
 
         if (!restored.restored && restored.reason === "expired") {
@@ -158,7 +171,7 @@ export const handler = async (event: any) => {
         userId,
         bibId: ensuredBibId,
         displayName: user.displayName ?? null,
-        homeCity: user.homeCity ?? null,
+        homeCity: user.homeCity ?? null
       });
 
       await ddb.send(
@@ -234,9 +247,11 @@ export const handler = async (event: any) => {
         status: "active"
       };
 
+      const avatarUrl = await signPublicMediaUrl(bucket, finalUser.avatarKey);
+
       return json(
         200,
-        { user: toUserDto(finalUser, email, phoneNumber) },
+        { user: toUserDto(finalUser, email, phoneNumber, avatarUrl) },
         event
       );
     }
@@ -259,6 +274,7 @@ export const handler = async (event: any) => {
       displayNameLower: global.displayNameLower,
 
       avatarKey: null,
+      avatarUrl: null,
       about: null,
       pace: null,
       runTypes: [],
@@ -297,9 +313,11 @@ export const handler = async (event: any) => {
       })
     );
 
+    const avatarUrl = await signPublicMediaUrl(bucket, newUser.avatarKey);
+
     return json(
       200,
-      { user: toUserDto(newUser, email, phoneNumber), created: true },
+      { user: toUserDto(newUser, email, phoneNumber, avatarUrl), created: true },
       event
     );
   } catch (err) {

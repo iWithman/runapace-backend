@@ -68,6 +68,7 @@ export const handler = async (event: any) => {
           joinedAt: m?.joinedAt ?? null,
           role: m?.role ?? null,
           avatarKey: m?.avatarKey ?? null,
+          avatarUrl: m?.avatarUrl ?? null,
           checkedInAt: r?.checkedInAt ?? null,
           method: r?.method ?? null,
           distanceM: r?.distanceM ?? null,

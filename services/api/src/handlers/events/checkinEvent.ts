@@ -104,6 +104,7 @@ const locationLabel =
 
 // if your events store a club image key somewhere else, adjust this
 const clubImageKey = ev.clubImageKey ?? null;
+const clubImageUrl = ev.clubImageUrl ?? null;
 
 const checkinItem = {
   PK: checkinPK(eventId),
@@ -118,6 +119,7 @@ const checkinItem = {
   title,
   locationLabel,
   clubImageKey,
+  clubImageUrl,
 
   checkedInAt,
   method,

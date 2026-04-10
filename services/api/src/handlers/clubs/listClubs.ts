@@ -2,15 +2,17 @@ import { QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../../db/dynamo";
 import { decodeCursor, encodeCursor } from "../../utils/cursor";
 import { json } from "../../middleware/http";
+import { signPublicMediaUrl } from "../../services/publicMediaService";
 
-const toClubDto = (item: any) => ({
+
+const toClubDto = async (item: any, bucket: string) => ({
   clubId: item.clubId,
   ownerUserId: item.ownerUserId,
   name: item.name,
   homeCity: item.homeCity ?? item.city ?? null,
   about: item.about ?? "",
   imageKey: item.imageKey ?? null,
-  imageUrl: item.imageUrl ?? null,
+  imageUrl: await signPublicMediaUrl(bucket, item.imageKey),
   memberCount: item.memberCount ?? 0,
   allowMemberPosts: !!item.allowMemberPosts,
   visibility: item.visibility ?? "public",
@@ -55,6 +57,7 @@ export const handler = async (event: any) => {
     ":public": "public"
   };
 
+  const bucket = process.env.UPLOAD_BUCKET!;
   if (city) {
     const res = await ddb.send(
       new QueryCommand({
@@ -75,7 +78,7 @@ export const handler = async (event: any) => {
     return json(
       200,
       {
-        items: (res.Items || []).map(toClubDto),
+        items: await Promise.all((res.Items || []).map((item) => toClubDto(item, bucket))),
         nextCursor: encodeCursor(res.LastEvaluatedKey)
       },
       event
@@ -94,11 +97,10 @@ export const handler = async (event: any) => {
   );
 
 
-
   return json(
     200,
     {
-      items: (res.Items || []).map(toClubDto),
+      items: await Promise.all((res.Items || []).map((item) => toClubDto(item, bucket))),
       nextCursor: encodeCursor(res.LastEvaluatedKey)
     },
     event

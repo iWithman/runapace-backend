@@ -112,6 +112,16 @@ export const handler = async (event: any) => {
       return forbidden("Requires Pro to enable member posts", event);
     }
 
+    const USERS_TABLE = process.env.USERS_TABLE!;
+
+    const userRes = await ddb.send(
+      new GetCommand({
+        TableName: USERS_TABLE,
+        Key: { PK: userPK(authed.userId) }
+      })
+    );
+    const user = userRes.Item as any | undefined;
+
     const clubItem: any = {
       PK: clubPK(clubId),
       clubId,
@@ -160,6 +170,7 @@ export const handler = async (event: any) => {
     // Membership item (owner)
     const clubName = clubItem.name ?? null;
     const clubImageKey = clubItem.imageKey ?? null;
+    const clubImageUrl = clubItem.imageUrl ?? null;
 
     const gsi1pk = clubMembersGsiPK(authed.userId);
     const gsi1sk = clubMembersGsiSK(clubId);
@@ -193,6 +204,7 @@ export const handler = async (event: any) => {
 
       clubName,
       clubImageKey,
+      clubImageUrl,
 
       // GSIs
       GSI1PK: gsi1pk,
@@ -244,11 +256,13 @@ export const handler = async (event: any) => {
         clubId,
         clubName: body.name,
         clubImageKey: null, 
+        clubImageUrl: null,
         type: "NEW_MEMBER",
         createdAtISO: createdAt,
         actorUserId: authed.userId,
         actorDisplayName: displayName ?? "Runner",
         actorAvatarKey: user?.avatarKey ?? null,
+        actorAvatarUrl: user?.avatarUrl ?? null,
         route: `/clubs/${clubId}/members/${authed.userId}`,
         metadata: { action: "club_created" }
       });

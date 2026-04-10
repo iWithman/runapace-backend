@@ -140,6 +140,7 @@ export const toClubCardDTO = (item: any) => ({
   homeCity: item.homeCity ?? item.city ?? null,
   about: item.about ?? "",
   imageKey: item.imageKey ?? null,
+  imageUrl: item.imageUrl ?? null,
   memberCount: item.memberCount ?? 0,
   allowMemberPosts: !!item.allowMemberPosts,
   visibility: (item.visibility ?? "public") as "public" | "private",

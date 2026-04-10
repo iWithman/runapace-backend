@@ -43,6 +43,7 @@ export const handler = async (event: any) => {
           startsAt: c.startAt ?? null,
           locationLabel: c.locationLabel ?? null,
           clubImageKey: c.clubImageKey ?? null,
+          clubImageUrl: c.clubImageUrl ?? null,
           attended: true,
           checkedInAt: c.checkedInAt ?? null
         }))
