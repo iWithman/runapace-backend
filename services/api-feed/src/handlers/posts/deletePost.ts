@@ -1,12 +1,13 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { errorJson, forbidden, json, notFound } from "../../middleware/http";
-import { lookupPostById } from "../../services/postLookup";
-import { getUserRole } from "../../services/authzService";
-import { nowISO } from "../../utils/now";
-import { clubFeedPK } from "../../db/keys";
+
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubFeedPK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { errorJson, forbidden, json, notFound } from "@runapace/shared/middleware/http";
+import { lookupPostById } from "@runapace/shared/services/postLookup";
+import { getUserRole } from "@runapace/shared/services/authzService";
+import { nowISO } from "@runapace/shared/utils/now";
 
 export const handler = async (event: any) => {
   try {

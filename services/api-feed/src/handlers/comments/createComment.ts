@@ -1,17 +1,19 @@
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { commentPK, commentSK } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { errorJson, json, notFound } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
-import { lookupPostById } from "../../services/postLookup";
 import { nanoid } from "nanoid";
-import { nowISO } from "../../utils/now";
 import { z } from "zod";
-import { buildNotification, createNotificationAndMaybePush } from "../../services/notificationService";
-import { actorLabel } from "../../lib/actorLabel";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { getActorForUser } from "../../lib/actor";
+
+import { ddb } from "@runapace/shared/db/dynamo";
+import { commentPK, commentSK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { errorJson, json, notFound } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { lookupPostById } from "@runapace/shared/services/postLookup";
+import { nowISO } from "@runapace/shared/utils/now";
+import { buildNotification, createNotificationAndMaybePush } from "@runapace/shared/services/notificationService";
+import { actorLabel } from "@runapace/shared/lib/actorLabel";
+import { getActorForUser } from "@runapace/shared/lib/actor";
+
 import { feedIncCommentCountBySK } from "../../services/clubFeedCounters";
 
 const schema = z.object({

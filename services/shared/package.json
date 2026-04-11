@@ -1,7 +1,7 @@
 {
   "name": "@runapace/shared",
   "version": "1.0.0",
-  "type": "module",
+  "type": "commonjs",
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
@@ -11,5 +11,14 @@
     "./lib/*": "./src/lib/*",
     "./schemas/*": "./src/schemas/*",
     "./services/*": "./src/services/*"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.987.0",
+    "@aws-sdk/client-dynamodb": "^3.954.0",
+    "@aws-sdk/client-s3": "^3.954.0",
+    "@aws-sdk/lib-dynamodb": "^3.954.0",
+    "@aws-sdk/s3-request-presigner": "^3.954.0",
+    "nanoid": "^5.1.6",
+    "zod": "^4.2.1"
   }
 }

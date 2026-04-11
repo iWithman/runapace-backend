@@ -1,11 +1,12 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
-import { postPK, postLikesPK, postLikesSK } from "../../db/keys";
-import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
-import { chunk } from "../../utils/batch";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { json, errorJson } from "@runapace/shared/middleware/http";
+import { postPK, postLikesPK, postLikesSK } from "@runapace/shared/db/keys";
+import { decodeCursor, encodeCursor, parseLimit } from "@runapace/shared/utils/cursor";
+import { chunk } from "@runapace/shared/utils/batch";
 
 export const handler = async (event: any) => {
   try {

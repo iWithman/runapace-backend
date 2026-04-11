@@ -1,10 +1,12 @@
 import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { errorJson, json, notFound } from "../../middleware/http";
-import { postLikesPK, postLikesSK } from "../../db/keys";
-import { lookupPostById } from "../../services/postLookup";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { errorJson, json, notFound } from "@runapace/shared/middleware/http";
+import { postLikesPK, postLikesSK } from "@runapace/shared/db/keys";
+import { lookupPostById } from "@runapace/shared/services/postLookup";
+
 import { feedIncLikeCountBySK } from "../../services/clubFeedCounters";
 
 export const handler = async (event: any) => {

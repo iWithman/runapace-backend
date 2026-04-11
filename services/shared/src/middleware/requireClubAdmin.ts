@@ -1,5 +1,5 @@
 import { forbidden } from "./http";
-import { getUserRole } from "./authzService";
+import { getUserRole } from "../services/authzService";
 
 export async function requireClubAdminOrOwner(
   clubId: string,

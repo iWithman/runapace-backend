@@ -1,23 +1,31 @@
 import { PutCommand, GetCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 
-import { ddb } from "../../db/dynamo";
-import { clubPK, postPK, postSK, postLookupGsiPK, postLookupGsiSK, userPK } from "../../db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import {
+  clubPK,
+  postPK,
+  postSK,
+  postLookupGsiPK,
+  postLookupGsiSK,
+  userPK
+} from "@runapace/shared/db/keys";
 
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { forbidden, json, notFound, errorJson, planLimit } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { forbidden, json, notFound, errorJson, planLimit } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
 
-import { createPostSchema } from "../../schemas/post.schema";
-import { getUserRole, canPost } from "../../services/authzService";
+import { createPostSchema } from "@runapace/shared/schemas/post.schema";
+import { getUserRole, canPost } from "@runapace/shared/services/authzService";
 
-import { nowISO } from "../../utils/now";
-import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../utils/months";
+import { nowISO } from "@runapace/shared/utils/now";
+import { monthStartIsoUTC, nextMonthStartIsoUTC } from "@runapace/shared/utils/months";
 
-import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
-import { notifyClubMembers } from "../../services/notificationService";
-import { actorLabel } from "../../lib/actorLabel";
+import { listClubMemberUserIds } from "@runapace/shared/services/listClubMemberUserIds";
+import { notifyClubMembers } from "@runapace/shared/services/notificationService";
+import { actorLabel } from "@runapace/shared/lib/actorLabel";
+
 import { putClubActivity } from "../../services/clubFeedService";
 
 async function countPostsSince(clubId: string, sinceIso: string) {

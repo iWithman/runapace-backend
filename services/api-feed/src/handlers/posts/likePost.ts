@@ -1,13 +1,15 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { errorJson, json, notFound } from "../../middleware/http";
-import { lookupPostById } from "../../services/postLookup";
-import { nowISO } from "../../utils/now";
-import { userPK, postLikesPK, postLikesSK } from "../../db/keys";
-import { buildNotification, createNotification } from "../../services/notificationService";
-import { actorLabel } from "../../lib/actorLabel";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+
+import { ddb } from "@runapace/shared/db/dynamo";
+import { userPK, postLikesPK, postLikesSK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { errorJson, json, notFound } from "@runapace/shared/middleware/http";
+import { lookupPostById } from "@runapace/shared/services/postLookup";
+import { nowISO } from "@runapace/shared/utils/now";
+import { buildNotification, createNotification } from "@runapace/shared/services/notificationService";
+import { actorLabel } from "@runapace/shared/lib/actorLabel";
+
 import { feedIncLikeCountBySK } from "../../services/clubFeedCounters";
 
 function ttlDays(days: number) {

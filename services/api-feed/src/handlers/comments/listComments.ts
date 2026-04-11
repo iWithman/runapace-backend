@@ -1,10 +1,11 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { commentPK } from "../../db/keys";
-import { decodeCursor, encodeCursor } from "../../utils/cursor";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+
+import { ddb } from "@runapace/shared/db/dynamo";
+import { commentPK } from "@runapace/shared/db/keys";
+import { decodeCursor, encodeCursor } from "@runapace/shared/utils/cursor";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { json, errorJson } from "@runapace/shared/middleware/http";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);

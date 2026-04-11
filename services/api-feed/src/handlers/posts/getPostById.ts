@@ -1,8 +1,8 @@
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, notFound, errorJson } from "../../middleware/http";
-import { lookupPostById } from "../../services/postLookup";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { hasUserLikedPost } from "../../services/postLikes";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { json, notFound, errorJson } from "@runapace/shared/middleware/http";
+import { lookupPostById } from "@runapace/shared/services/postLookup";
+import { hasUserLikedPost } from "@runapace/shared/services/postLikes";
 
 export const handler = async (event: any) => {
   try {
