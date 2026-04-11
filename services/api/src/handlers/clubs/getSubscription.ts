@@ -1,14 +1,14 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { json, errorJson, forbidden } from "../../middleware/http";
-import { getUserRole, isMember } from "../../services/authzService";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { json, errorJson, forbidden } from "../../../../src/middleware/http";
+import { getUserRole, isMember } from "../../../../src/services/authzService";
 import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
 import { PLANS } from "../../billing/plans";
-import { getClubById } from "../../middleware/requireClubOwner";
-import { postPK } from "../../db/keys";
-import { ddb } from "../../db/dynamo";
-import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../utils/months";
+import { getClubById } from "../../../../src/middleware/requireClubOwner";
+import { postPK } from "../../../../shared/src/db/keys";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../../../src/utils/months";
 
 async function countPostsSince(clubId: string, sinceIso: string) {
   const pk = postPK(clubId);

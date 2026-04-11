@@ -1,14 +1,14 @@
 import { UpdateCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
-import { geohashEncode } from "../../utils/geo";
-import { ddb } from "../../db/dynamo";
-import { clubPK, userPK } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { badRequest, forbidden, json, notFound, errorJson } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
-import { patchClubSchema } from "../../schemas/club.schema";
-import { requirePermission } from "../../services/authzService";
-import { nowISO } from "../../utils/now";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { geohashEncode } from "../../../../src/utils/geo";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { clubPK, userPK } from "../../../../shared/src/db/keys";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { badRequest, forbidden, json, notFound, errorJson } from "../../../../src/middleware/http";
+import { validateBody } from "../../../../src/middleware/validate";
+import { patchClubSchema } from "../../../../src/schemas/club.schema";
+import { requirePermission } from "../../../../src/services/authzService";
+import { nowISO } from "../../../../src/utils/now";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   try {

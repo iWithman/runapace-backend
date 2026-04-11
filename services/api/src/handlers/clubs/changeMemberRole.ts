@@ -1,12 +1,12 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { clubMembersPK, clubMembersSK } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
-import { changeRoleSchema } from "../../schemas/club.schema";
-import { requirePermission } from "../../services/authzService";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { clubMembersPK, clubMembersSK } from "../../../../shared/src/db/keys";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { forbidden, json } from "../../../../src/middleware/http";
+import { validateBody } from "../../../../src/middleware/validate";
+import { changeRoleSchema } from "../../../../src/schemas/club.schema";
+import { requirePermission } from "../../../../src/services/authzService";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 import { requireProForAdmin } from "../../billing/adminGate";
 
 export const handler = async (event: any) => {

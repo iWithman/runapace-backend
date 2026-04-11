@@ -1,9 +1,9 @@
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { errorJson, json } from "../../middleware/http";
-import { requireClubAdminOrOwner } from "../../services/requireClubAdmin";
-import { lookupEventById } from "../../services/eventLookup";
-import { signCheckinToken } from "../../services/checkinToken";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { errorJson, json } from "../../../../src/middleware/http";
+import { requireClubAdminOrOwner } from "../../../../src/middleware/requireClubAdmin";
+import { lookupEventById } from "../../../../shared/src/services/eventLookup";
+import { signCheckinToken } from "../../../../src/services/checkinToken";
 
 export const handler = async (event: any) => {
   try {

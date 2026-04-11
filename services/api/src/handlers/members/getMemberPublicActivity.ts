@@ -1,7 +1,7 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { errorJson, json } from "../../middleware/http";
-import { signPublicMediaUrl } from "../../services/publicMediaService";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { errorJson, json } from "../../../../src/middleware/http";
+import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
 
 const safeStr = (v: any) => {
   const s = typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();

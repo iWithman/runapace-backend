@@ -1,13 +1,13 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 
-import { ddb } from "../../db/dynamo";
-import { userPK } from "../../db/keys";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { userPK } from "../../../../shared/src/db/keys";
 
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { json, errorJson, forbidden } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { json, errorJson, forbidden } from "../../../../src/middleware/http";
+import { validateBody } from "../../../../src/middleware/validate";
 
 const schema = z.object({
   plan: z.enum(["free", "pro"]),

@@ -1,24 +1,24 @@
 import { GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 
-import { ddb } from "../../db/dynamo";
-import { clubPK, eventPK, eventSK, userPK } from "../../db/keys";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { clubPK, eventPK, eventSK, userPK } from "../../../../shared/src/db/keys";
 
-import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, errorJson, planLimit } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
-import { createEventSchema } from "../../schemas/event.schema";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { forbidden, json, errorJson, planLimit } from "../../../../src/middleware/http";
+import { validateBody } from "../../../../src/middleware/validate";
+import { createEventSchema } from "../../../../src/schemas/event.schema";
 
-import { requirePermission } from "../../services/authzService";
-import { nowISO } from "../../utils/now";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { requirePermission } from "../../../../src/services/authzService";
+import { nowISO } from "../../../../src/utils/now";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
-import { listClubMemberUserIds } from "../../services/listClubMemberUserIds";
-import { notifyClubMembers } from "../../services/notificationService";
-import { actorLabel } from "../../lib/actorLabel";
+import { listClubMemberUserIds } from "../../../../src/services/listClubMemberUserIds";
+import { notifyClubMembers } from "../../../../src/services/notificationService";
+import { actorLabel } from "../../../../src/lib/actorLabel";
 
 import { getOwnerPlanForClub } from "../../billing/ownerPlan";
-import { putClubActivity } from "../../services/clubFeedService";
+import { putClubActivity } from "../../../../api-feed/src/services/clubFeedService";
 
 function eventGsi(clubId: string, eventId: string) {
   return {

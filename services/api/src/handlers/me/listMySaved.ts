@@ -1,10 +1,10 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
-import { savedPK } from "../../db/keys";
-import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { json, errorJson } from "../../../../src/middleware/http";
+import { savedPK } from "../../../../shared/src/db/keys";
+import { decodeCursor, encodeCursor, parseLimit } from "../../../../src/utils/cursor";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   try {

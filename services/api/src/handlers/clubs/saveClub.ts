@@ -1,10 +1,10 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { clubPK, savedPK, savedPointerSK, savedListSK } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, notFound, errorJson } from "../../middleware/http";
-import { nowISO } from "../../utils/now";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { clubPK, savedPK, savedPointerSK, savedListSK } from "../../../../shared/src/db/keys";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { json, notFound, errorJson } from "../../../../src/middleware/http";
+import { nowISO } from "../../../../src/utils/now";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   try {

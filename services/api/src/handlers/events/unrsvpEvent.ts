@@ -1,15 +1,15 @@
 import { TransactWriteCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, notFound, errorJson } from "../../middleware/http";
-import { rsvpPK, rsvpSK, userPK, clubAnalyticsPK, clubAnalyticsSK } from "../../db/keys";
-import { getUserRole } from "../../services/authzService";
-import { lookupEventById } from "../../services/eventLookup";
-import { listClubAdminUserIds } from "../../services/listClubAdminUserIds";
-import { buildNotification, fanoutNotifications } from "../../services/notificationService";
-import { actorLabel } from "../../lib/actorLabel";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { nowISO } from "../../utils/now";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { forbidden, json, notFound, errorJson } from "../../../../src/middleware/http";
+import { rsvpPK, rsvpSK, userPK, clubAnalyticsPK, clubAnalyticsSK } from "../../../../shared/src/db/keys";
+import { getUserRole } from "../../../../src/services/authzService";
+import { lookupEventById } from "../../../../shared/src/services/eventLookup";
+import { listClubAdminUserIds } from "../../../../src/services/listClubAdminUserIds";
+import { buildNotification, fanoutNotifications } from "../../../../src/services/notificationService";
+import { actorLabel } from "../../../../src/lib/actorLabel";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { nowISO } from "../../../../src/utils/now";
 
 function dayFromIso(iso: string) {
   return String(iso).slice(0, 10); // "YYYY-MM-DD"

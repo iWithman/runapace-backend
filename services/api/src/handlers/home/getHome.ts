@@ -1,8 +1,8 @@
 import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
-import { decodeCursor, encodeCursor } from "../../utils/cursor";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { json, errorJson } from "../../../../src/middleware/http";
+import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
 import {
   clubMembersGsiPK,
   inviteEmailGsiPK,
@@ -12,9 +12,9 @@ import {
   clubFeedPK,
   clubPK,
   userPK
-} from "../../db/keys";
+} from "../../../../shared/src/db/keys";
 import { queryNearbyClubs } from "../clubs/_nearbyQuery";
-import { signPublicMediaUrl } from "../../services/publicMediaService";
+import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();

@@ -1,12 +1,12 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson, forbidden } from "../../middleware/http";
-import { eventPK, rsvpPK, rsvpSK } from "../../db/keys";
-import { decodeCursor, encodeCursor, parseLimit } from "../../utils/cursor";
-import { chunk } from "../../utils/batch";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { getUserRole } from "../../services/authzService";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { json, errorJson, forbidden } from "../../../../src/middleware/http";
+import { eventPK, rsvpPK, rsvpSK } from "../../../../shared/src/db/keys";
+import { decodeCursor, encodeCursor, parseLimit } from "../../../../src/utils/cursor";
+import { chunk } from "../../../../src/utils/batch";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { getUserRole } from "../../../../src/services/authzService";
 
 async function batchGetAll(params: any) {
   const out: any[] = [];

@@ -1,6 +1,6 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { geoPrefixesCoveringRadius, haversineMiles, toClubCardDTO } from "../../utils/geo";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { geoPrefixesCoveringRadius, haversineMiles, toClubCardDTO } from "../../../../src/utils/geo";
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 

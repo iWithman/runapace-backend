@@ -1,7 +1,7 @@
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
-import { nowISO } from "../../utils/now";
-import { restorePendingDeleteUser } from "../../services/accountRestoreService";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { json, errorJson } from "../../../../src/middleware/http";
+import { nowISO } from "../../../../src/utils/now";
+import { restorePendingDeleteUser } from "../../../../src/services/accountRestoreService";
 
 export const handler = async (event: any) => {
   try {

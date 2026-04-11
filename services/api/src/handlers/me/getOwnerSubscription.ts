@@ -1,9 +1,9 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { userPK } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { json, errorJson } from "../../middleware/http";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { userPK } from "../../../../shared/src/db/keys";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { json, errorJson } from "../../../../src/middleware/http";
 
 type OwnerPlan = "free" | "pro";
 

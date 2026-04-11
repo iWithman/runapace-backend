@@ -1,8 +1,8 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { clubPK } from "../../db/keys";
-import { json, notFound, errorJson } from "../../middleware/http";
-import { signPublicMediaUrl } from "../../services/publicMediaService";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { clubPK } from "../../../../shared/src/db/keys";
+import { json, notFound, errorJson } from "../../../../src/middleware/http";
+import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
 
 const toClubDetailsDto = async (item: any, bucket: string) => ({
   clubId: item.clubId,

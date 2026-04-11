@@ -1,10 +1,10 @@
 import { S3Client, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { requireAuth } from "../../middleware/requireAuth";
-import { errorJson, json } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
-import { resolveSchema } from "../../schemas/media.schema";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { errorJson, json } from "../../../../src/middleware/http";
+import { validateBody } from "../../../../src/middleware/validate";
+import { resolveSchema } from "../../../../src/schemas/media.schema";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
 const s3 = new S3Client({});
 

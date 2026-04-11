@@ -1,13 +1,13 @@
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { userPK } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, notFound } from "../../middleware/http";
-import { validateBody } from "../../middleware/validate";
-import { patchMeSchema } from "../../schemas/me.schema";
-import { nowISO } from "../../utils/now";
-import { syncMemberIndexesAcrossClubs } from "../../services/syncMemberIndexesAcrossClubs";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { userPK } from "../../../../shared/src/db/keys";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { json, notFound } from "../../../../src/middleware/http";
+import { validateBody } from "../../../../src/middleware/validate";
+import { patchMeSchema } from "../../../../src/schemas/me.schema";
+import { nowISO } from "../../../../src/utils/now";
+import { syncMemberIndexesAcrossClubs } from "../../../../src/services/syncMemberIndexesAcrossClubs";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);

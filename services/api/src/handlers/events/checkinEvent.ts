@@ -1,15 +1,15 @@
 import { PutCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, errorJson } from "../../middleware/http";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { getUserRole } from "../../services/authzService";
-import { lookupEventById } from "../../services/eventLookup";
-import { checkinGsiPK, checkinGsiSK, checkinPK, checkinSK } from "../../db/keys";
-import { verifyCheckinToken } from "../../lib/checkinToken";
-import { nowISO } from "../../utils/now";
-import { haversineMeters } from "../../utils/distance";
-import { bumpClubDaily, touchClubUserActivity } from "../../services/clubAnalyticsService";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { forbidden, json, errorJson } from "../../../../src/middleware/http";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { getUserRole } from "../../../../src/services/authzService";
+import { lookupEventById } from "../../../../shared/src/services/eventLookup";
+import { checkinGsiPK, checkinGsiSK, checkinPK, checkinSK } from "../../../../shared/src/db/keys";
+import { verifyCheckinToken } from "../../../../src/lib/checkinToken";
+import { nowISO } from "../../../../src/utils/now";
+import { haversineMeters } from "../../../../src/utils/distance";
+import { bumpClubDaily, touchClubUserActivity } from "../../../../api-support/src/services/clubAnalyticsService";
 
 function parseBody(event: any) {
   if (!event?.body) return {};

@@ -1,0 +1,15 @@
+{
+  "name": "@runapace/shared",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./db/*": "./src/db/*",
+    "./middleware/*": "./src/middleware/*",
+    "./utils/*": "./src/utils/*",
+    "./lib/*": "./src/lib/*",
+    "./schemas/*": "./src/schemas/*",
+    "./services/*": "./src/services/*"
+  }
+}

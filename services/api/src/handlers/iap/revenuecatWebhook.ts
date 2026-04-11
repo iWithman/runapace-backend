@@ -1,8 +1,8 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { userPK } from "../../db/keys";
-import { json, errorJson, unauthorized } from "../../middleware/http";
-import { nowISO } from "../../utils/now";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { userPK } from "../../../../shared/src/db/keys";
+import { json, errorJson, unauthorized } from "../../../../src/middleware/http";
+import { nowISO } from "../../../../src/utils/now";
 
 function parseBody(event: any) {
   const raw = event?.body;

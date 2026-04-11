@@ -1,10 +1,10 @@
 import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { inviteEmailGsiPK } from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { badRequest, conflict, json, notFound } from "../../middleware/http";
-import { nowISO } from "../../utils/now";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { inviteEmailGsiPK } from "../../../../shared/src/db/keys";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { badRequest, conflict, json, notFound } from "../../../../src/middleware/http";
+import { nowISO } from "../../../../src/utils/now";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);

@@ -1,11 +1,11 @@
 import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { decodeCursor, encodeCursor } from "../../utils/cursor";
-import { requireAuth } from "../../middleware/requireAuth";
-import { errorJson, json } from "../../middleware/http";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { userPK } from "../../db/keys";
-import { signPublicMediaUrl } from "../../services/publicMediaService";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { errorJson, json } from "../../../../src/middleware/http";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { userPK } from "../../../../shared/src/db/keys";
+import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 

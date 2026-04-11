@@ -1,9 +1,9 @@
-import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json, errorJson } from "../../middleware/http";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { requirePermission } from "../../services/authzService";
-import { lookupEventById } from "../../services/eventLookup";
-import { signCheckinToken } from "../../lib/checkinToken";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { forbidden, json, errorJson } from "../../../../src/middleware/http";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { requirePermission } from "../../../../src/services/authzService";
+import { lookupEventById } from "../../../../shared/src/services/eventLookup";
+import { signCheckinToken } from "../../../../src/lib/checkinToken";
 import { nanoid } from "nanoid";
 
 export const handler = async (event: any) => {

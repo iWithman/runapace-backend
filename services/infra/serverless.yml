@@ -39,6 +39,7 @@ provider:
     EVENT_ATTENDANCE_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-event-attendance
     EVENT_CHECKINS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-event-checkins
     CLUB_BILLING_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-billing
+    CLUB_CHAT_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-club-chat
 
 resources:
   Resources:
@@ -700,6 +701,22 @@ resources:
               - AttributeName: GSI1SK
                 KeyType: RANGE
             Projection: { ProjectionType: ALL }
+    
+    ClubChatTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.CLUB_CHAT_TABLE}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
 
   Outputs:
     CognitoUserPoolId:
@@ -816,3 +833,8 @@ resources:
       Value: ${self:provider.environment.CLUB_BILLING_TABLE}
       Export:
         Name: runapace-infra-${self:provider.stage}-ClubBillingTableName
+
+    ClubChatTableName:
+      Value: ${self:provider.environment.CLUB_CHAT_TABLE}
+      Export:
+        Name: runapace-infra-${self:provider.stage}-ClubChatTableName

@@ -88,6 +88,7 @@ provider:
     COGNITO_USER_POOL_ID: ${self:custom.cognito.poolId}
 
     CLUBS_GSI_GEO: GSI_GEO
+    CLUB_CHAT_TABLE_NAME: ${cf:${self:custom.infraStack}.ClubChatTableName, "${self:custom.ssmPrefix}-${sls:stage}-club-chat"}
 
   iam:
     role:
@@ -800,4 +801,27 @@ functions:
       - httpApi:
           method: POST
           path: /clubs/{clubId}/subscription/restore
+          authorizer: cognitoJwt
+
+  listClubMessages:
+    handler: src/handlers/clubChat/listClubMessages.handler
+    environment:
+      CLUB_CHAT_TABLE_NAME: ${self:provider.environment.CLUB_CHAT_TABLE_NAME}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/messages
+          method: GET
+          authorizer: cognitoJwt
+
+  sendClubMessage:
+    handler: src/handlers/clubChat/sendClubMessage.handler
+    environment:
+      CLUB_CHAT_TABLE_NAME: ${self:provider.environment.CLUB_CHAT_TABLE_NAME}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      USERS_TABLE: ${self:provider.environment.USERS_TABLE}
+    events:
+      - httpApi:
+          path: /clubs/{clubId}/messages
+          method: POST
           authorizer: cognitoJwt

@@ -1,11 +1,11 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { rsvpPK } from "../../db/keys";
-import { decodeCursor, encodeCursor } from "../../utils/cursor";
-import { requireAuth } from "../../middleware/requireAuth";
-import { forbidden, json } from "../../middleware/http";
-import { getUserRole } from "../../services/authzService";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { rsvpPK } from "../../../../shared/src/db/keys";
+import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { forbidden, json } from "../../../../src/middleware/http";
+import { getUserRole } from "../../../../src/services/authzService";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);

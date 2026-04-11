@@ -1,8 +1,8 @@
 import { BatchGetCommand, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { clubMembersGsiPK, clubPK, userPK } from "../../db/keys";
-import { errorJson, json, notFound } from "../../middleware/http";
-import { signPublicMediaUrl } from "../../services/publicMediaService";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { clubMembersGsiPK, clubPK, userPK } from "../../../../shared/src/db/keys";
+import { errorJson, json, notFound } from "../../../../src/middleware/http";
+import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
 
 type Role = "owner" | "admin" | "editor" | "moderator" | "member" | "none";
 

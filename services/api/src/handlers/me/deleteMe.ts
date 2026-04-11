@@ -4,18 +4,18 @@ import {
   BatchGetCommand,
   TransactWriteCommand
 } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
+import { ddb } from "../../../../shared/src/db/dynamo";
 import {
   clubMembersGsiPK,
   clubMembersPK,
   clubMembersSK,
   clubPK,
   userPK
-} from "../../db/keys";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json } from "../../middleware/http";
-import { nowISO } from "../../utils/now";
-import { chunk } from "../../utils/batch";
+} from "../../../../shared/src/db/keys";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { json } from "../../../../src/middleware/http";
+import { nowISO } from "../../../../src/utils/now";
+import { chunk } from "../../../../src/utils/batch";
 
 function parseClubIdFromSk(sk: string) {
   return sk?.startsWith("CLUB#") ? sk.slice("CLUB#".length) : sk;

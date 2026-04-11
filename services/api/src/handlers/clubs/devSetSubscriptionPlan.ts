@@ -1,13 +1,13 @@
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { errorJson, forbidden, json } from "../../middleware/http";
+import { requireAuth } from "../../../../src/middleware/requireAuth";
+import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { errorJson, forbidden, json } from "../../../../src/middleware/http";
 import { setSubscriptionState } from "../../billing/subscriptionRepo";
 import type { PlanId, SubStatus } from "../../billing/types";
-import { getClubById, requireClubOwner } from "../../middleware/requireClubOwner";
+import { getClubById, requireClubOwner } from "../../../../src/middleware/requireClubOwner";
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { userPK } from "../../db/keys";
-import { nowISO } from "../../utils/now";
+import { ddb } from "../../../../shared/src/db/dynamo";
+import { userPK } from "../../../../shared/src/db/keys";
+import { nowISO } from "../../../../src/utils/now";
 
 
 
