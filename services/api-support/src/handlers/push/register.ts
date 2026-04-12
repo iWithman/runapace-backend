@@ -1,10 +1,10 @@
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { validateBody } from "../../middleware/validate";
-import { json, errorJson } from "../../middleware/http";
-import { userPK } from "../../db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { json, errorJson } from "@runapace/shared/middleware/http";
+import { userPK } from "@runapace/shared/db/keys";
 
 const schema = z.object({
   token: z.string().min(10),

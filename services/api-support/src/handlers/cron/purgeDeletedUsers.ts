@@ -1,8 +1,8 @@
 import { ScanCommand, UpdateCommand, QueryCommand, BatchWriteCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { clubMembersGsiPK } from "../../db/keys";
-import { nowISO } from "../../utils/now";
-import { chunk } from "../../utils/batch";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubMembersGsiPK } from "@runapace/shared/db/keys";
+import { nowISO } from "@runapace/shared/utils/now";
+import { chunk } from "@runapace/shared/utils/batch";
 import {
   CognitoIdentityProviderClient,
   AdminDeleteUserCommand,

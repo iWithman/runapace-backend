@@ -1,11 +1,11 @@
 import { GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { errorJson, json } from "../../../../src/middleware/http";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { requireClubAdminOrOwner } from "../../../../src/middleware/requireClubAdmin";
-import { clubPK, clubAnalyticsPK, clubAnalyticsSK, clubUserActivityGsiPK } from "../../../../shared/src/db/keys";
-import { requireProFeature } from "../../../../api/src/billing/ownerPlan";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { requireClubAdminOrOwner } from "@runapace/shared/middleware/requireClubAdmin";
+import { clubPK, clubAnalyticsPK, clubAnalyticsSK, clubUserActivityGsiPK } from "@runapace/shared/db/keys";
+import { requireProFeature } from "@runapace/shared/middleware/ownerPlan";
 
 function dayFromIso(iso: string) {
   return iso.slice(0, 10);

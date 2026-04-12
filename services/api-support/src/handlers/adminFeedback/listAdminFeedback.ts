@@ -1,41 +1,46 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { forbidden, json, unauthorized } from "../../middleware/http";
-import { getUserId, isAdmin } from "../../lib/auth";
-import { decodeCursor, encodeCursor } from "../../lib/pagination";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { badRequest, forbidden, json, notFound, unauthorized } from "@runapace/shared/middleware/http";
+import { getClaims, getUserId, isAdmin } from "@runapace/shared/lib/auth";
 
 const TABLE = process.env.FEEDBACK_TABLE!;
-const GSI_STATUS = process.env.FEEDBACK_GSI_STATUS || "GSI2_STATUS";
+const GSI_ID = process.env.FEEDBACK_GSI_ID || "GSI3_FEEDBACKID";
 
 export async function handler(event: any) {
+
+  console.log(
+  "admin claims",
+  JSON.stringify(getClaims(event), null, 2)
+);
   const userId = getUserId(event);
-  if (!userId) return unauthorized();
-  if (!isAdmin(event)) return forbidden("Admin only");
+  if (!userId) return unauthorized("Unauthorized", event);
+  if (!isAdmin(event)) return forbidden("Admin only", event);
 
-  const qs = event?.queryStringParameters ?? {};
-  const limit = Math.min(Math.max(parseInt(qs.limit ?? "30", 10), 1), 100);
-  const cursor = decodeCursor(qs.cursor ?? null);
+  const feedbackId = event?.pathParameters?.feedbackId;
+  if (!feedbackId) return badRequest("Missing feedbackId", event);
 
-  const status = (qs.status ?? "new").toLowerCase();
-
-  // Uses GSI2 by status (triage queue)
   const resp = await ddb.send(
     new QueryCommand({
       TableName: TABLE,
-      IndexName: GSI_STATUS,
-      KeyConditionExpression: "GSI2PK = :pk",
+      IndexName: GSI_ID,
+      KeyConditionExpression: "GSI3PK = :pk",
       ExpressionAttributeValues: {
-        ":pk": `STATUS#${status}`,
+        ":pk": `FEEDBACKID#${feedbackId}`,
       },
+      Limit: 1,
       ScanIndexForward: false,
-      Limit: limit,
-      ExclusiveStartKey: cursor,
     })
   );
 
-  return json(200, {
-    ok: true,
-    items: resp.Items ?? [],
-    nextCursor: encodeCursor(resp.LastEvaluatedKey),
-  });
+  const item = (resp.Items ?? [])[0];
+  if (!item) return notFound("Not found", event);
+
+  return json(
+    200,
+    {
+      ok: true,
+      item,
+    },
+    event
+  );
 }

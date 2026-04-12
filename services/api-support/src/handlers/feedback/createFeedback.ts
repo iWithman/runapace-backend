@@ -1,9 +1,9 @@
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
-import { ddb } from "../../db/dynamo";
-import { badRequest, json, unauthorized } from "../../middleware/http";
-import { getUserId } from "../../lib/auth";
-import { nowISO } from "../../utils/now";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { badRequest, json, unauthorized } from "@runapace/shared/middleware/http";
+import { getUserId } from "@runapace/shared/lib/auth";
+import { nowISO } from "@runapace/shared/utils/now";
 
 const TABLE = process.env.FEEDBACK_TABLE!;
 const allowedCategories = new Set(["bug", "feature", "general"]);

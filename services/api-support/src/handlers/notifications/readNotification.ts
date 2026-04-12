@@ -1,7 +1,7 @@
-import { badRequest, json, notFound } from "../../middleware/http";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { requireAuth } from "../../middleware/requireAuth";
-import { markNotificationRead } from "../../services/notificationService";
+import { badRequest, json, notFound } from "@runapace/shared/middleware/http";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { markNotificationRead } from "@runapace/shared/services/notificationService";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);

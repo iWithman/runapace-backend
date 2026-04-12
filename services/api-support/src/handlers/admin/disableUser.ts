@@ -1,9 +1,10 @@
 import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { badRequest, forbidden, json, notFound } from "../../middleware/http";
-import { nowISO } from "../../utils/now";
-import { requireAuth } from "../../middleware/requireAuth";
-import { userPK } from "../../db/keys";
-import { ddb } from "../../db/dynamo";
+import { badRequest, forbidden, json, notFound } from "@runapace/shared/middleware/http";
+import { nowISO } from '@runapace/shared/utils/now';
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { userPK } from "@runapace/shared/db/keys";
+
 
 function requirePlatformAdmin(authed: any) {
   const role =

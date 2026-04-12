@@ -1,0 +1,226 @@
+org: withman
+app: runapace
+service: api-support
+
+custom:
+  ssmPrefix: runapace
+  infraStack: runapace-infra-${sls:stage}
+
+  cognito:
+    poolId: ${cf:${self:custom.infraStack}.CognitoUserPoolId, cf:runapace-api-${sls:stage}.CognitoUserPoolId, "us-east-1_dummy"}
+    clientId: ${cf:${self:custom.infraStack}.CognitoUserPoolClientId, cf:runapace-api-${sls:stage}.CognitoUserPoolClientId, "dummy-client"}
+    dashboardClientId: ${cf:${self:custom.infraStack}.CognitoDashboardUserPoolClientId, cf:runapace-api-${sls:stage}.CognitoDashboardUserPoolClientId, "dummy-dashboard-client"}
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  profile: runapace
+  stage: ${opt:stage, 'dev'}
+  stackName: ${self:service}-${sls:stage}
+
+  httpApi:
+    cors:
+      allowedOrigins:
+        - https://runapace.app
+        - https://dev-dashboard.runapace.app
+        - https://dashboard.runapace.app
+        - https://test.runapace.app
+        - https://test.d2cfq4ppakl1v9.amplifyapp.com
+        - ${self:provider.environment.MY_FRONTEND_URL}
+        - http://localhost:3000
+        - https://localhost:3002
+        - http://localhost:19006
+        - http://localhost:8081
+      allowedHeaders:
+        - Content-Type
+        - Authorization
+        - X-Requested-With
+      allowedMethods:
+        - GET
+        - POST
+        - PATCH
+        - DELETE
+        - OPTIONS
+      allowCredentials: false
+    authorizers:
+      cognitoJwt:
+        type: jwt
+        identitySource: $request.header.Authorization
+        issuerUrl: https://cognito-idp.${self:provider.region}.amazonaws.com/${self:custom.cognito.poolId}
+        audience:
+          - ${self:custom.cognito.clientId}
+          - ${self:custom.cognito.dashboardClientId}
+
+  environment:
+    STAGE: ${self:provider.stage}
+    MY_FRONTEND_URL: ${ssm:/${self:custom.ssmPrefix}/${sls:stage}/frontend_url, "http://localhost:3002"}
+
+    USERS_TABLE: ${cf:${self:custom.infraStack}.UsersTableName, "${self:custom.ssmPrefix}-Users-${sls:stage}"}
+    FEEDBACK_TABLE: ${cf:${self:custom.infraStack}.FeedbackTableName, "${self:custom.ssmPrefix}-${sls:stage}-feedback"}
+    NOTIFICATIONS_TABLE: ${cf:${self:custom.infraStack}.NotificationsTableName, "${self:custom.ssmPrefix}-${sls:stage}-notifications"}
+
+    CLUB_ANALYTICS_DAILY_TABLE: ${cf:${self:custom.infraStack}.ClubAnalyticsDailyTableName, "${self:custom.ssmPrefix}-${sls:stage}-club-analytics-daily"}
+    CLUB_USER_ACTIVITY_TABLE: ${cf:${self:custom.infraStack}.ClubUserActivityTableName, "${self:custom.ssmPrefix}-${sls:stage}-club-user-activity"}
+    EVENT_ATTENDANCE_TABLE: ${cf:${self:custom.infraStack}.EventAttendanceTableName, "${self:custom.ssmPrefix}-${sls:stage}-event-attendance"}
+    EVENT_CHECKINS_TABLE: ${cf:${self:custom.infraStack}.EventCheckinsTableName, "${self:custom.ssmPrefix}-${sls:stage}-event-checkins"}
+    EVENTS_TABLE: ${cf:${self:custom.infraStack}.EventsTableName, "${self:custom.ssmPrefix}-Events-${sls:stage}"}
+
+    COGNITO_USER_POOL_ID: ${self:custom.cognito.poolId}
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:BatchGetItem
+            - dynamodb:BatchWriteItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:Scan
+            - dynamodb:TransactWriteItems
+          Resource: "*"
+
+        - Effect: Allow
+          Action:
+            - cognito-idp:AdminDisableUser
+            - cognito-idp:AdminEnableUser
+            - cognito-idp:AdminDeleteUser
+          Resource:
+            - arn:aws:cognito-idp:${aws:region}:${aws:accountId}:userpool/${self:custom.cognito.poolId}
+
+plugins:
+  - serverless-offline
+
+build:
+  esbuild:
+    bundle: true
+    minify: false
+    sourcemap: true
+    platform: node
+    target: node20
+
+functions:
+  purgeDeletedUsers:
+    handler: src/handlers/cron/purgeDeletedUsers.handler
+    events:
+      - schedule:
+          rate: rate(30 days)
+          enabled: true
+
+  adminBackfillCheckins:
+    handler: src/handlers/admin/backfillCheckins.handler
+    environment:
+      EVENT_CHECKINS_TABLE: ${self:provider.environment.EVENT_CHECKINS_TABLE}
+      EVENTS_TABLE: ${self:provider.environment.EVENTS_TABLE}
+    events:
+      - httpApi:
+          method: POST
+          path: /admin/checkins/backfill
+
+  feedbackCreate:
+    handler: src/handlers/feedback/createFeedback.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /feedback
+          authorizer: cognitoJwt
+
+  adminFeedbackList:
+    handler: src/handlers/adminFeedback/listAdminFeedback.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /admin/feedback
+          authorizer: cognitoJwt
+
+  adminFeedbackGet:
+    handler: src/handlers/adminFeedback/getAdminFeedback.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /admin/feedback/{feedbackId}
+          authorizer: cognitoJwt
+
+  adminFeedbackPatch:
+    handler: src/handlers/adminFeedback/patchAdminFeedback.handler
+    events:
+      - httpApi:
+          method: PATCH
+          path: /admin/feedback/{feedbackId}
+          authorizer: cognitoJwt
+
+  adminDisableUser:
+    handler: src/handlers/admin/disableUser.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /admin/users/{userId}/disable
+          authorizer: cognitoJwt
+
+  notificationsList:
+    handler: src/handlers/notifications/listNotifications.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /notifications
+          authorizer: cognitoJwt
+
+  notificationsReadOne:
+    handler: src/handlers/notifications/readNotification.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /notifications/read
+          authorizer: cognitoJwt
+
+  notificationsReadAll:
+    handler: src/handlers/notifications/readAllNotifications.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /notifications/read-all
+          authorizer: cognitoJwt
+
+  notificationsUnreadCount:
+    handler: src/handlers/notifications/unreadCount.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /notifications/unread-count
+          authorizer: cognitoJwt
+
+  pushRegister:
+    handler: src/handlers/push/register.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /push/register
+          authorizer: cognitoJwt
+
+  pushUnregister:
+    handler: src/handlers/push/unregister.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /push/unregister
+          authorizer: cognitoJwt
+
+  getClubAnalyticsSummary:
+    handler: src/handlers/analytics/getClubAnalyticsSummary.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/analytics/summary
+          authorizer: cognitoJwt
+
+  getClubAnalyticsTimeseries:
+    handler: src/handlers/analytics/getClubAnalyticsTimeseries.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/analytics/timeseries
+          authorizer: cognitoJwt

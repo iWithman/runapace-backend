@@ -1,8 +1,8 @@
 import { QueryCommand, UpdateCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { requireActiveUser } from "../../middleware/requireActiveUser";
-import { errorJson, forbidden, json } from "../../middleware/http";
+import { ddb } from '@runapace/shared/db/dynamo';
+import { requireAuth } from '@runapace/shared/middleware/requireAuth';
+import { requireActiveUser } from '@runapace/shared/middleware/requireActiveUser';
+import { errorJson, forbidden, json } from '@runapace/shared/middleware/http';
 
 // You can tighten this later (owner/admin checks, env flag, etc.)
 function isAdminEmail(email?: string | null) {

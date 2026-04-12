@@ -1,6 +1,6 @@
 import { QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../db/dynamo";
-import { clubFeedPK } from "../db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubFeedPK } from "@runapace/shared/db/keys";
 
 async function findFeedActivitySKForPost(clubId: string, postId: string): Promise<string | null> {
   const pk = clubFeedPK(clubId);
