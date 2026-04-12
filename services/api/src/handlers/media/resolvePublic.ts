@@ -1,8 +1,8 @@
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { errorJson, json } from "../../../../src/middleware/http";
-import { validateBody } from "../../../../src/middleware/validate";
-import { resolveSchema } from "../../../../src/schemas/media.schema";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { resolveSchema } from "@runapace/shared/schemas/media.schema";
 
 const s3 = new S3Client({});
 

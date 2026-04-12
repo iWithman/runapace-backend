@@ -1,0 +1,484 @@
+functions:
+  getMe:
+    handler: src/handlers/me/getMe.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /me
+          authorizer: cognitoJwt
+
+  patchMe:
+    handler: src/handlers/me/patchMe.handler
+    events:
+      - httpApi:
+          method: PATCH
+          path: /me
+          authorizer: cognitoJwt
+
+  deleteMe:
+    handler: src/handlers/me/deleteMe.handler
+    events:
+      - httpApi:
+          method: DELETE
+          path: /me
+          authorizer: cognitoJwt
+
+  transferClubOwnership:
+    handler: src/handlers/clubs/transferClubOwnership.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/ownership/transfer
+          authorizer: cognitoJwt
+
+  listMyClubs:
+    handler: src/handlers/me/listMyClubs.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /me/clubs
+          authorizer: cognitoJwt
+
+  listMySaved:
+    handler: src/handlers/me/listMySaved.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /me/saved
+          authorizer: cognitoJwt
+
+  listMyInvites:
+    handler: src/handlers/me/listMyInvites.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /me/invites
+          authorizer: cognitoJwt
+
+  getMyActivity:
+    handler: src/handlers/activity/getMyActivity.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /me/activity
+          authorizer: cognitoJwt
+
+  getMemberPublicActivity:
+    handler: src/handlers/members/getMemberPublicActivity.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /members/{userId}/activity
+
+  nearbyClubs:
+    handler: src/handlers/clubs/nearbyClubs.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/nearby
+
+  listClubs:
+    handler: src/handlers/clubs/listClubs.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs
+
+  getClub:
+    handler: src/handlers/clubs/getClub.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}
+
+  getClubPublic:
+    handler: src/handlers/clubs/getClubPublic.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /public/clubs/{clubId}
+
+  createClub:
+    handler: src/handlers/clubs/createClub.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs
+          authorizer: cognitoJwt
+
+  patchClub:
+    handler: src/handlers/clubs/patchClub.handler
+    events:
+      - httpApi:
+          method: PATCH
+          path: /clubs/{clubId}
+          authorizer: cognitoJwt
+
+  joinClub:
+    handler: src/handlers/clubs/joinClub.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/join
+          authorizer: cognitoJwt
+
+  leaveClub:
+    handler: src/handlers/clubs/leaveClub.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/leave
+          authorizer: cognitoJwt
+
+  deleteClub:
+    handler: src/handlers/clubs/deleteClub.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/delete
+          authorizer: cognitoJwt
+
+  restoreClub:
+    handler: src/handlers/clubs/restoreClub.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/restore
+          authorizer: cognitoJwt
+
+  purgeDeletedClubs:
+    handler: src/handlers/clubs/purgeDeletedClubs.handler
+    events:
+      - schedule:
+          rate: rate(6 hours)
+
+  homeGet:
+    handler: src/handlers/home/getHome.handler
+    environment:
+      CLUBS_TABLE: ${self:provider.environment.CLUBS_TABLE}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      CLUB_INVITES_TABLE: ${self:provider.environment.CLUB_INVITES_TABLE}
+      EVENT_RSVPS_TABLE: ${self:provider.environment.EVENT_RSVPS_TABLE}
+      CLUB_FEED_TABLE: ${self:provider.environment.CLUB_FEED_TABLE}
+      CLUBS_GSI_GEO: ${self:provider.environment.CLUBS_GSI_GEO}
+    events:
+      - httpApi:
+          method: GET
+          path: /home
+          authorizer: cognitoJwt
+
+  listClubMembers:
+    handler: src/handlers/clubs/listClubMembers.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/members
+          authorizer: cognitoJwt
+
+  membersSearch:
+    handler: src/handlers/members/listMembers.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /members
+          authorizer: cognitoJwt
+
+  searchMembers:
+    handler: src/handlers/members/searchMembers.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /members/search
+          authorizer: cognitoJwt
+
+  getMemberPublicProfile:
+    handler: src/handlers/members/getMemberPublicProfile.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /members/{userId}
+
+  getMemberProfile:
+    handler: src/handlers/clubs/getMemberProfile.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/members/{userId}
+          authorizer: cognitoJwt
+
+  getMembership:
+    handler: src/handlers/clubs/getMembership.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/members/me
+          authorizer: cognitoJwt
+
+  changeMemberRole:
+    handler: src/handlers/clubs/changeMemberRole.handler
+    events:
+      - httpApi:
+          method: PATCH
+          path: /clubs/{clubId}/members/{userId}
+          authorizer: cognitoJwt
+
+  removeMember:
+    handler: src/handlers/clubs/removeMember.handler
+    events:
+      - httpApi:
+          method: DELETE
+          path: /clubs/{clubId}/members/{userId}
+          authorizer: cognitoJwt
+
+  saveClub:
+    handler: src/handlers/clubs/saveClub.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/save
+          authorizer: cognitoJwt
+
+  unsaveClub:
+    handler: src/handlers/clubs/unsaveClub.handler
+    events:
+      - httpApi:
+          method: DELETE
+          path: /clubs/{clubId}/save
+          authorizer: cognitoJwt
+
+  createInvite:
+    handler: src/handlers/invites/createInvite.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/invites
+          authorizer: cognitoJwt
+
+  acceptInvite:
+    handler: src/handlers/invites/acceptInvite.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /invites/{inviteId}/accept
+          authorizer: cognitoJwt
+
+  declineInvite:
+    handler: src/handlers/invites/declineInvite.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /invites/{inviteId}/decline
+          authorizer: cognitoJwt
+
+  listEvents:
+    handler: src/handlers/events/listEvents.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/events
+          authorizer: cognitoJwt
+
+  createEvent:
+    handler: src/handlers/events/createEvent.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/events
+          authorizer: cognitoJwt
+
+  getEvent:
+    handler: src/handlers/events/getEvent.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/events/{eventId}
+          authorizer: cognitoJwt
+
+  patchEvent:
+    handler: src/handlers/events/patchEvent.handler
+    events:
+      - httpApi:
+          method: PATCH
+          path: /clubs/{clubId}/events/{eventId}
+          authorizer: cognitoJwt
+
+  rsvpEvent:
+    handler: src/handlers/events/rsvpEvent.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/events/{eventId}/rsvp
+          authorizer: cognitoJwt
+
+  unrsvpEvent:
+    handler: src/handlers/events/unrsvpEvent.handler
+    events:
+      - httpApi:
+          method: DELETE
+          path: /clubs/{clubId}/events/{eventId}/rsvp
+          authorizer: cognitoJwt
+
+  listRsvps:
+    handler: src/handlers/events/listRsvps.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/events/{eventId}/rsvps
+          authorizer: cognitoJwt
+
+  getEventCheckinToken:
+    handler: src/handlers/events/getEventCheckinToken.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/events/{eventId}/checkin-token
+          authorizer: cognitoJwt
+
+  checkinEvent:
+    handler: src/handlers/events/checkinEvent.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/events/{eventId}/checkin
+          authorizer: cognitoJwt
+
+  listEventCheckins:
+    handler: src/handlers/events/listEventCheckins.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/events/{eventId}/checkins
+          authorizer: cognitoJwt
+
+  getEventAnalytics:
+    handler: src/handlers/events/getEventAnalytics.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/events/{eventId}/analytics
+          authorizer: cognitoJwt
+
+  revenuecatWebhook:
+    handler: src/billing/revenuecatWebhook.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /billing/revenuecat/webhook
+
+  getClubSubscription:
+    handler: src/handlers/clubs/getSubscription.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/subscription
+          authorizer: cognitoJwt
+
+  devSetClubSubscriptionPlan:
+    handler: src/handlers/clubs/devSetSubscriptionPlan.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/subscription/dev/set-plan
+          authorizer: cognitoJwt
+
+  devSetOwnerPlan:
+    handler: src/handlers/me/devSetOwnerPlan.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /me/subscription/dev/set-plan
+          authorizer: cognitoJwt
+
+  getOwnerSubscription:
+    handler: src/handlers/me/getOwnerSubscription.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /me/subscription
+          authorizer: cognitoJwt
+
+  verifySubscription:
+    handler: src/billing/verifySubscription.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /me/subscription/verify
+          authorizer: cognitoJwt
+
+  restoreSubscription:
+    handler: src/billing/restoreSubscription.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /me/subscription/restore
+          authorizer: cognitoJwt
+
+  appleVerify:
+    handler: src/billing/appleGoogle/appleVerify.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /billing/apple/verify
+          authorizer: cognitoJwt
+
+  googleVerify:
+    handler: src/billing/appleGoogle/googleVerify.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /billing/google/verify
+          authorizer: cognitoJwt
+
+  restoreClubSubscription:
+    handler: functions/billing/restoreSubscription.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/subscription/restore
+          authorizer: cognitoJwt
+
+  presign:
+    handler: src/handlers/media/presign.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /media/presign
+          authorizer: cognitoJwt
+
+  resolveMedia:
+    handler: src/handlers/media/resolve.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /media/resolve
+          authorizer: cognitoJwt
+
+  resolveMediaPublic:
+    handler: src/handlers/media/resolvePublic.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /public/media/resolve
+
+  listClubMessages:
+    handler: src/handlers/clubChat/listClubMessages.handler
+    environment:
+      CLUB_CHAT_TABLE_NAME: ${self:provider.environment.CLUB_CHAT_TABLE_NAME}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/messages
+          authorizer: cognitoJwt
+
+  sendClubMessage:
+    handler: src/handlers/clubChat/sendClubMessage.handler
+    environment:
+      CLUB_CHAT_TABLE_NAME: ${self:provider.environment.CLUB_CHAT_TABLE_NAME}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      USERS_TABLE: ${self:provider.environment.USERS_TABLE}
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/messages
+          authorizer: cognitoJwt

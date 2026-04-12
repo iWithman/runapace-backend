@@ -1,8 +1,8 @@
 import { QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
-import { json } from "../../../../src/middleware/http";
-import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { decodeCursor, encodeCursor } from "@runapace/shared/utils/cursor";
+import { json } from "@runapace/shared/middleware/http";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 
 const toClubDto = async (item: any, bucket: string) => ({

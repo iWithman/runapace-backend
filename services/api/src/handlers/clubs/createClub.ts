@@ -1,7 +1,7 @@
 import { GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 
-import { ddb } from "../../../../shared/src/db/dynamo";
+import { ddb } from "@runapace/shared/db/dynamo";
 import {
   clubPK,
   clubMembersPK,
@@ -9,15 +9,15 @@ import {
   clubMembersGsiPK,
   clubMembersGsiSK,
   userPK
-} from "../../../../shared/src/db/keys";
+} from "@runapace/shared/db/keys";
 
-import { geohashEncode } from "../../../../src/utils/geo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson, forbidden, planLimit } from "../../../../src/middleware/http";
-import { validateBody } from "../../../../src/middleware/validate";
-import { createClubSchema } from "../../../../src/schemas/club.schema";
-import { nowISO } from "../../../../src/utils/now";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { geohashEncode } from "@runapace/shared/utils/geo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson, forbidden, planLimit } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { createClubSchema } from "@runapace/shared/schemas/club.schema";
+import { nowISO } from "@runapace/shared/utils/now";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 import { putClubActivity } from "../../../../api-feed/src/services/clubFeedService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();

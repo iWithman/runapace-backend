@@ -1,9 +1,9 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { clubPK, clubMembersPK, clubMembersSK } from "../../../../shared/src/db/keys";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson, notFound } from "../../../../src/middleware/http";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubPK, clubMembersPK, clubMembersSK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson, notFound } from "@runapace/shared/middleware/http";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 
 async function countActiveMembers(clubId: string) {
   const res = await ddb.send(

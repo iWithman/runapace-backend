@@ -1,7 +1,7 @@
-import { GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../db/dynamo";
 import { clubPK, userPK } from "../db/keys";
-import { errorJson, planLimit } from "./http";
+import { errorJson, planLimit } from "./http"; 
 
 export type OwnerPlan = "free" | "pro";
 

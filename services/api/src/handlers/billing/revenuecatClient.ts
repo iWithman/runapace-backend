@@ -1,5 +1,5 @@
 // src/billing/revenuecatClient.ts
-import { ApiError } from "../../../../src/middleware/http"; // if you don't have this, remove and throw Error
+import { ApiError } from "@runapace/shared/middleware/http"; // if you don't have this, remove and throw Error
 // ^ If you don't have ApiError here, just use `throw new Error(...)`
 
 type RevenueCatSubscriberResponse = any;

@@ -1,7 +1,7 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { clubPK } from "../../../../shared/src/db/keys";
-import { json, notFound } from "../../../../src/middleware/http";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubPK } from "@runapace/shared/db/keys";
+import { json, notFound } from "@runapace/shared/middleware/http";
 
 const toClubDetailsDto = (item: any) => ({
   clubId: item.clubId,

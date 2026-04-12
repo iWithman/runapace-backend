@@ -1,8 +1,8 @@
 import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson } from "../../../../src/middleware/http";
-import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson } from "@runapace/shared/middleware/http";
+import { decodeCursor, encodeCursor } from "@runapace/shared/utils/cursor";
 import {
   clubMembersGsiPK,
   inviteEmailGsiPK,
@@ -12,9 +12,9 @@ import {
   clubFeedPK,
   clubPK,
   userPK
-} from "../../../../shared/src/db/keys";
+} from "@runapace/shared/db/keys";
 import { queryNearbyClubs } from "../clubs/_nearbyQuery";
-import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();

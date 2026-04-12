@@ -1,13 +1,13 @@
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { clubMembersPK, clubMembersSK } from "../../../../shared/src/db/keys";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { forbidden, json } from "../../../../src/middleware/http";
-import { validateBody } from "../../../../src/middleware/validate";
-import { changeRoleSchema } from "../../../../src/schemas/club.schema";
-import { requirePermission } from "../../../../src/services/authzService";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { requireProForAdmin } from "../../billing/adminGate";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubMembersPK, clubMembersSK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { forbidden, json } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { changeRoleSchema } from "@runapace/shared/schemas/club.schema";
+import { requirePermission } from "@runapace/shared/services/authzService";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { requireProForAdmin } from "@runapace/shared/middleware/adminGate";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);

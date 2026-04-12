@@ -1,7 +1,7 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { geoPrefixesCoveringRadius, haversineMiles } from "../../../../src/utils/geo";
-import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { geoPrefixesCoveringRadius, haversineMiles } from "@runapace/shared/utils/geo";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 type ClubStatus = "active" | "inactive";
 

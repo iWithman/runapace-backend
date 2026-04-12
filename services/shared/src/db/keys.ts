@@ -102,3 +102,8 @@ export const feedEventActSK = (createdAtISO: string, eventId: string) =>
 export const clubChatPK = (clubId: string) => `CLUB#${clubId}`;
 export const clubChatMessageSK = (createdAt: string, messageId: string) =>
   `MSG#${createdAt}#${messageId}`;
+
+export const chatConnPK = (clubId: string) => `CLUB#${clubId}`;
+export const chatConnSK = (connectionId: string) => `CONN#${connectionId}`;
+export const chatConnGsiPK = (connectionId: string) => `CONN#${connectionId}`;
+export const chatConnGsiSK = (clubId: string) => `CLUB#${clubId}`;

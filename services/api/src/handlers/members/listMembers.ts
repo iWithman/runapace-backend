@@ -1,11 +1,11 @@
 import { BatchGetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { errorJson, json } from "../../../../src/middleware/http";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { userPK } from "../../../../shared/src/db/keys";
-import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { decodeCursor, encodeCursor } from "@runapace/shared/utils/cursor";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { userPK } from "@runapace/shared/db/keys";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 

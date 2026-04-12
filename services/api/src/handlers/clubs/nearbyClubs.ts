@@ -1,4 +1,4 @@
-import { json, errorJson } from "../../../../src/middleware/http";
+import { json, errorJson } from "@runapace/shared/middleware/http";
 import { queryNearbyClubs } from "./_nearbyQuery";
 
 export const handler = async (event: any) => {

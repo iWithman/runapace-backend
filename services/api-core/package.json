@@ -11,6 +11,6 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@runapace/shared": "file:../packages/shared"
+    "@runapace/shared": "file:../shared"
   }
 }

@@ -1,9 +1,9 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { userPK } from "../../../../shared/src/db/keys";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { json, errorJson } from "../../../../src/middleware/http";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { userPK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { json, errorJson } from "@runapace/shared/middleware/http";
 
 type OwnerPlan = "free" | "pro";
 

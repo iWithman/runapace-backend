@@ -1,11 +1,11 @@
 import { GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson } from "../../../../src/middleware/http";
-import { nowISO } from "../../../../src/utils/now";
-import { userPK } from "../../../../shared/src/db/keys";
-import { restorePendingDeleteUser } from "../../../../src/services/accountRestoreService";
-import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson } from "@runapace/shared/middleware/http";
+import { nowISO } from "@runapace/shared/utils/now";
+import { userPK } from "@runapace/shared/db/keys";
+import { restorePendingDeleteUser } from "@runapace/shared/services/accountRestoreService";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 

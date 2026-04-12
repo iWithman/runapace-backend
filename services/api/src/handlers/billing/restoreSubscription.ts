@@ -1,11 +1,9 @@
-// functions/billing/restoreSubscription.ts
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { errorJson, forbidden, json, notFound } from "../../../../src/middleware/http";
-import { clubPK } from "../db/keys";
-
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { errorJson, forbidden, json, notFound } from "@runapace/shared/middleware/http";
+import { clubPK } from "@runapace/shared/db/keys";
 import { syncOwnerPlanFromRevenueCat } from "./ownerPlanSync";
 import { setSubscriptionState } from "./subscriptionRepo";
 

@@ -186,7 +186,7 @@ functions:
           authorizer: cognitoJwt
 
   notificationsUnreadCount:
-    handler: src/handlers/notifications/unreadCount.handler
+    handler: src/handlers/notifications/unreadCountNotifications.handler
     events:
       - httpApi:
           method: GET

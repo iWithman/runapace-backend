@@ -1,9 +1,9 @@
-// src/billing/ownerPlanSync.ts
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../db/dynamo";
-import { userPK } from "../db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { userPK } from "@runapace/shared/db/keys";
 import { computePlanFromSubscriber, getRevenueCatSubscriber } from "./revenuecatClient";
-import { nowISO } from "../../../../src/utils/now";
+import { nowISO } from "@runapace/shared/utils/now";
+
 
 export async function syncOwnerPlanFromRevenueCat(userId: string) {
   const rc = await getRevenueCatSubscriber(userId);

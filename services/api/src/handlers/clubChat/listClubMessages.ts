@@ -1,11 +1,11 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { clubChatPK } from "../../../../shared/src/db/keys";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { requireClubMember } from "../../../../src/middleware/requireClubMember";
-import { badRequest, errorJson, json } from "../../../../src/middleware/http";
-import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubChatPK } from "@runapace/shared/db/keys";
+import { requireAuth } from '@runapace/shared/middleware/requireAuth';
+import { requireActiveUser } from '@runapace/shared/middleware/requireActiveUser';
+import { requireClubMember } from "@runapace/shared/middleware/requireClubMember";
+import { badRequest } from "@runapace/shared/middleware/http";
+import { decodeCursor, encodeCursor } from '@runapace/shared/lib/pagination';
 
 export const handler = requireAuth(async (event: any) => {
   try {

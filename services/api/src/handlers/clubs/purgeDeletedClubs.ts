@@ -1,7 +1,7 @@
 import { ScanCommand, QueryCommand, BatchWriteCommand, DeleteCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { clubPK, clubMembersPK } from "../../../../shared/src/db/keys";
-import { nowISO } from "../../../../src/utils/now";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubPK, clubMembersPK } from "@runapace/shared/db/keys";
+import { nowISO } from "@runapace/shared/utils/now";
 
 const chunk = <T,>(arr: T[], size: number) => {
   const out: T[][] = [];

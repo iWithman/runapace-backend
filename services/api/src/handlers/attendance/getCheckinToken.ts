@@ -1,9 +1,9 @@
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { errorJson, json } from "../../../../src/middleware/http";
-import { requireClubAdminOrOwner } from "../../../../src/middleware/requireClubAdmin";
-import { lookupEventById } from "../../../../shared/src/services/eventLookup";
-import { signCheckinToken } from "../../../../src/services/checkinToken";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { requireClubAdminOrOwner } from "@runapace/shared/middleware/requireClubAdmin";
+import { lookupEventById } from "@runapace/shared/services/eventLookup";
+import { signCheckinToken } from "@runapace/shared/lib/checkinToken";
 
 export const handler = async (event: any) => {
   try {

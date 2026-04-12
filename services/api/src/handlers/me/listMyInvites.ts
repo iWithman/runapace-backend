@@ -1,11 +1,11 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { inviteEmailGsiPK, clubPK, userPK } from "../../../../shared/src/db/keys";
-import { decodeCursor, encodeCursor } from "../../../../src/utils/cursor";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, badRequest, errorJson } from "../../../../src/middleware/http";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { inviteEmailGsiPK, clubPK, userPK } from "@runapace/shared/db/keys";
+import { decodeCursor, encodeCursor } from "@runapace/shared/utils/cursor";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, badRequest, errorJson } from "@runapace/shared/middleware/http";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 const chunk = <T,>(arr: T[], size: number) => {
   const out: T[][] = [];

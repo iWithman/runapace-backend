@@ -1,13 +1,13 @@
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { errorJson, forbidden, json } from "../../../../src/middleware/http";
-import { setSubscriptionState } from "../../billing/subscriptionRepo";
-import type { PlanId, SubStatus } from "../../billing/types";
-import { getClubById, requireClubOwner } from "../../../../src/middleware/requireClubOwner";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { errorJson, forbidden, json } from "@runapace/shared/middleware/http";
+import { setSubscriptionState } from "../billing/subscriptionRepo";
+import type { PlanId, SubStatus } from "../billing/types";
+import { getClubById, requireClubOwner } from "@runapace/shared/middleware/requireClubOwner";
 import { UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { userPK } from "../../../../shared/src/db/keys";
-import { nowISO } from "../../../../src/utils/now";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { userPK } from "@runapace/shared/db/keys";
+import { nowISO } from "@runapace/shared/utils/now";
 
 
 

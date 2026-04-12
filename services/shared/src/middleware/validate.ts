@@ -1,7 +1,7 @@
-import { ZodSchema } from "zod";
+import { z } from "zod";
 import { badRequest } from "./http";
 
-export const validateBody = async (event: any, schema: ZodSchema) => {
+export const validateBody = async (event: any, schema: z.ZodSchema) => {
   let body: any = {};
   try {
     body = event?.body ? JSON.parse(event.body) : {};

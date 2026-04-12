@@ -1,8 +1,8 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { errorJson, json } from "../../../../src/middleware/http";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 
 const PAD_WIDTH = 11;
 const padEpoch = (epochSeconds: number) =>

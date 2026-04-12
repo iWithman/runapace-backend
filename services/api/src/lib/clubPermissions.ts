@@ -1,4 +1,4 @@
-import { Role } from '../../../shared/src/services/authzService';
+import { Role } from '@runapace/shared/services/authzService';
 
 export function canManageClub(role: Role | null | undefined) {
   return role === "owner" || role === "admin";

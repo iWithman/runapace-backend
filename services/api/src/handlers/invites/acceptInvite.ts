@@ -1,7 +1,7 @@
 import { GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson, notFound, forbidden } from "../../../../src/middleware/http";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson, notFound, forbidden } from "@runapace/shared/middleware/http";
 import {
   inviteEmailGsiPK,
   clubMembersPK,
@@ -10,16 +10,16 @@ import {
   clubMembersGsiSK,
   userPK,
   clubPK
-} from "../../../../shared/src/db/keys";
-import { nowISO } from "../../../../src/utils/now";
-import { listClubAdminUserIds } from "../../../../src/services/listClubAdminUserIds";
+} from "@runapace/shared/db/keys";
+import { nowISO } from "@runapace/shared/utils/now";
+import { listClubAdminUserIds } from "@runapace/shared/services/listClubAdminUserIds";
 import {
   buildNotification,
   createNotificationAndMaybePush,
   fanoutNotificationsAndMaybePush, // ✅ add this
-} from "../../../../src/services/notificationService";
-import { actorLabel } from "../../../../src/lib/actorLabel";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+} from "@runapace/shared/services/notificationService";
+import { actorLabel } from "@runapace/shared/lib/actorLabel";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 import { putClubActivity } from "../../../../api-feed/src/services/clubFeedService";
 
 const INVITES_TABLE = process.env.CLUB_INVITES_TABLE!;

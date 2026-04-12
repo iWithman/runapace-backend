@@ -1,7 +1,7 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../db/dynamo";
-import { requireAuth } from "../../middleware/requireAuth";
-import { json, errorJson } from "../../middleware/http";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 
 function nowIso() {
   return new Date().toISOString();

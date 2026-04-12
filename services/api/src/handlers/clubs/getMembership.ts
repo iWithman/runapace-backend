@@ -1,9 +1,9 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson, notFound } from "../../../../src/middleware/http";
-import { clubPK, clubMembersPK, clubMembersSK } from "../../../../shared/src/db/keys";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson, notFound } from "@runapace/shared/middleware/http";
+import { clubPK, clubMembersPK, clubMembersSK } from "@runapace/shared/db/keys";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 
 type Role = "owner" | "admin" | "editor" | "moderator" | "member" | "none";
 

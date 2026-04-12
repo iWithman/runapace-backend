@@ -1,14 +1,14 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { json, errorJson, forbidden } from "../../../../src/middleware/http";
-import { getUserRole, isMember } from "../../../../src/services/authzService";
-import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
-import { PLANS } from "../../billing/plans";
-import { getClubById } from "../../../../src/middleware/requireClubOwner";
-import { postPK } from "../../../../shared/src/db/keys";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { monthStartIsoUTC, nextMonthStartIsoUTC } from "../../../../src/utils/months";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { json, errorJson, forbidden } from "@runapace/shared/middleware/http";
+import { getUserRole, isMember } from "@runapace/shared/services/authzService";
+import { getSubscriptionOrDefault } from "../billing/subscriptionRepo";
+import { PLANS } from "../billing/plans";
+import { getClubById } from "@runapace/shared/middleware/requireClubOwner";
+import { postPK } from "@runapace/shared/db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { monthStartIsoUTC, nextMonthStartIsoUTC } from "@runapace/shared/utils/months";
 
 async function countPostsSince(clubId: string, sinceIso: string) {
   const pk = postPK(clubId);

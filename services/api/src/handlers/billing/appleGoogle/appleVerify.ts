@@ -1,7 +1,6 @@
-// src/handlers/billing/appleVerify.ts
-import { requireAuth } from "../../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../../src/middleware/requireActiveUser";
-import { errorJson } from "../../../../../src/middleware/http";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { errorJson } from "@runapace/shared/middleware/http";
 
 export const handler = async (event: any) => {
   const authed = requireAuth(event);

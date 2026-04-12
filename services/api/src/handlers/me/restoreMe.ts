@@ -1,7 +1,7 @@
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson } from "../../../../src/middleware/http";
-import { nowISO } from "../../../../src/utils/now";
-import { restorePendingDeleteUser } from "../../../../src/services/accountRestoreService";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson } from "@runapace/shared/middleware/http";
+import { nowISO } from "@runapace/shared/utils/now";
+import { restorePendingDeleteUser } from "@runapace/shared/services/accountRestoreService";
 
 export const handler = async (event: any) => {
   try {

@@ -1,7 +1,7 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../db/dynamo";
-import { userPK } from "../db/keys";
-import { planLimit, errorJson } from "../../../../src/middleware/http";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { userPK } from "@runapace/shared/db/keys";
+import { errorJson, planLimit } from "@runapace/shared/middleware/http";
 
 export type OwnerPlan = "free" | "pro";
 

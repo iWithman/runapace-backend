@@ -1,14 +1,14 @@
 import { UpdateCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
-import { geohashEncode } from "../../../../src/utils/geo";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { clubPK, userPK } from "../../../../shared/src/db/keys";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { badRequest, forbidden, json, notFound, errorJson } from "../../../../src/middleware/http";
-import { validateBody } from "../../../../src/middleware/validate";
-import { patchClubSchema } from "../../../../src/schemas/club.schema";
-import { requirePermission } from "../../../../src/services/authzService";
-import { nowISO } from "../../../../src/utils/now";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { geohashEncode } from "@runapace/shared/utils/geo";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubPK, userPK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { badRequest, forbidden, json, notFound, errorJson } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { patchClubSchema } from "@runapace/shared/schemas/club.schema";
+import { requirePermission } from "@runapace/shared/services/authzService";
+import { nowISO } from "@runapace/shared/utils/now";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 
 export const handler = async (event: any) => {
   try {

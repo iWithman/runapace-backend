@@ -405,6 +405,7 @@ export async function markNotificationRead(params: {
 }
 
 export async function unreadCount(userId: string) {
+  console.log('unread count user id', userId);
   const resp = await ddb.send(
     new QueryCommand({
       TableName: TABLE,
@@ -417,6 +418,9 @@ export async function unreadCount(userId: string) {
       Select: "COUNT"
     })
   );
+  console.log({
+    unreadResponse: resp
+  });
 
   return resp.Count ?? 0;
 }

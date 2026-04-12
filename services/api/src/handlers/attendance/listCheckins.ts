@@ -1,11 +1,11 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { errorJson, json } from "../../../../src/middleware/http";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { requireClubAdminOrOwner } from "../../../../src/middleware/requireClubAdmin";
-import { lookupEventById } from "../../../../shared/src/services/eventLookup";
-import { attendancePK, clubMembersPK, clubMembersSK } from "../../../../shared/src/db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { lookupEventById } from "@runapace/shared/services/eventLookup";
+import { attendancePK, clubMembersPK, clubMembersSK } from "@runapace/shared/db/keys";
+import { requireClubAdminOrOwner } from "@runapace/shared/middleware/requireClubAdmin";
 
 export const handler = async (event: any) => {
   try {

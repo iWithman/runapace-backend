@@ -1,11 +1,11 @@
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { clubChatMessageSK, clubChatPK } from "../../../../shared/src/db/keys";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { requireClubMember } from "../../../../src/middleware/requireClubMember";
-import { badRequest, errorJson, json } from "../../../../src/middleware/http";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { clubChatMessageSK, clubChatPK } from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { requireClubMember } from "@runapace/shared/middleware/requireClubMember";
+import { badRequest, errorJson, json } from "@runapace/shared/middleware/http";
 
 function normalizeText(value: unknown) {
   return String(value ?? "")

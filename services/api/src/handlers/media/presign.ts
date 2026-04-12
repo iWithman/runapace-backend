@@ -1,11 +1,11 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { nanoid } from "nanoid";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { errorJson, json } from "../../../../src/middleware/http";
-import { validateBody } from "../../../../src/middleware/validate";
-import { presignSchema } from "../../../../src/schemas/media.schema";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { presignSchema } from "@runapace/shared/schemas/media.schema";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 
 const s3 = new S3Client({});
 

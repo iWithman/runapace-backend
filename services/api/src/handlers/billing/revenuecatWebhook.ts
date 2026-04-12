@@ -1,4 +1,4 @@
-import { errorJson, json } from "../../../../src/middleware/http";
+import { errorJson, json } from "@runapace/shared/middleware/http";
 import { syncOwnerPlanFromRevenueCat } from "./ownerPlanSync";
 
 function getHeader(event: any, name: string) {

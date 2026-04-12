@@ -1,5 +1,5 @@
-import { forbidden } from "../../../../src/middleware/http";
-import { getClubById } from "../../../../src/middleware/requireClubOwner";
+import { forbidden } from "@runapace/shared/middleware/http";
+import { getClubById } from "@runapace/shared/middleware/requireClubOwner";
 import { isSubActive, PLANS, type EntitlementKey } from "./plans";
 import { getSubscriptionOrDefault } from "./subscriptionRepo";
 

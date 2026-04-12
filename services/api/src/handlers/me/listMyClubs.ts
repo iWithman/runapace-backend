@@ -1,12 +1,12 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { json, errorJson } from "../../../../src/middleware/http";
-import { clubMembersGsiPK, clubPK } from "../../../../shared/src/db/keys";
-import { decodeCursor, encodeCursor, parseLimit } from "../../../../src/utils/cursor";
-import { chunk } from "../../../../src/utils/batch";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { signPublicMediaUrl } from "../../../../src/services/publicMediaService";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { json, errorJson } from "@runapace/shared/middleware/http";
+import { clubMembersGsiPK, clubPK } from "@runapace/shared/db/keys";
+import { decodeCursor, encodeCursor, parseLimit } from "@runapace/shared/utils/cursor";
+import { chunk } from "@runapace/shared/utils/batch";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 function parseClubIdFromClubSk(sk: string) {
   return sk?.startsWith("CLUB#") ? sk.slice("CLUB#".length) : sk;

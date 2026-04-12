@@ -1,6 +1,6 @@
 import { GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
-import { ddb } from "../../../../shared/src/db/dynamo";
+import { ddb } from "@runapace/shared/db/dynamo";
 import {
   invitePK,
   inviteEmailSK,
@@ -10,20 +10,20 @@ import {
   clubMembersSK,
   clubPK,
   userPK
-} from "../../../../shared/src/db/keys";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { forbidden, json, conflict, errorJson, notFound } from "../../../../src/middleware/http";
-import { validateBody } from "../../../../src/middleware/validate";
-import { createInviteSchema } from "../../../../src/schemas/invite.schema";
-import { requirePermission } from "../../../../src/services/authzService";
-import { nowISO } from "../../../../src/utils/now";
+} from "@runapace/shared/db/keys";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { forbidden, json, conflict, errorJson, notFound } from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { createInviteSchema } from "@runapace/shared/schemas/invite.schema";
+import { requirePermission } from "@runapace/shared/services/authzService";
+import { nowISO } from "@runapace/shared/utils/now";
 
-import { buildNotification, createNotificationAndMaybePush } from "../../../../src/services/notificationService";
-import { actorLabel } from "../../../../src/lib/actorLabel";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { requireProForAdmin } from "../../billing/adminGate";
-import { getClubById } from "../../../../src/middleware/requireClubOwner";
-import { getSubscriptionOrDefault } from "../../billing/subscriptionRepo";
+import { buildNotification, createNotificationAndMaybePush } from "@runapace/shared/services/notificationService";
+import { actorLabel } from "@runapace/shared/lib/actorLabel";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { requireProForAdmin } from "@runapace/shared/middleware/adminGate";
+import { getClubById } from "@runapace/shared/middleware/requireClubOwner";
+import { getSubscriptionOrDefault } from "../billing/subscriptionRepo";
 import { putClubActivity } from "../../../../api-feed/src/services/clubFeedService";
 
 const getUserIdFromUserItem = (item: any): string | null => {

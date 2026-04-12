@@ -1,11 +1,11 @@
 import { GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../db/dynamo";
+import { ddb } from "@runapace/shared/db/dynamo";
 import {
   clubBillingPK,
   clubBillingSK,
   billingStoreGsiPK,
   billingStoreGsiSK
-} from "../db/keys";
+} from "@runapace/shared/db/keys";
 import type { ClubSubscription, PlanId, SubStatus } from "./types";
 
 const TABLE = process.env.CLUB_BILLING_TABLE!;

@@ -1,14 +1,14 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { requireAuth } from "../../../../src/middleware/requireAuth";
-import { errorJson, json } from "../../../../src/middleware/http";
-import { requireActiveUser } from "../../../../src/middleware/requireActiveUser";
-import { requireClubAdminOrOwner } from "../../../../src/middleware/requireClubAdmin";
-import { lookupEventById } from "../../../../shared/src/services/eventLookup";
-import { attendancePK } from "../../../../shared/src/db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { errorJson, json } from "@runapace/shared/middleware/http";
+import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
+import { requireClubAdminOrOwner } from "@runapace/shared/middleware/requireClubAdmin";
+import { lookupEventById } from "@runapace/shared/services/eventLookup";
+import { attendancePK } from "@runapace/shared/db/keys";
 
 export const handler = async (event: any) => {
-  try 
+  try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
 

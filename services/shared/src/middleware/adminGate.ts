@@ -1,9 +1,9 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "../db/dynamo";
 import { clubMembersPK } from "../db/keys";
-import { forbidden } from "../../../../src/middleware/http";
-import { getSubscriptionOrDefault } from "./subscriptionRepo";
-import { getClubById } from "../../../../src/middleware/requireClubOwner";
+import { forbidden } from "./http";
+import { getSubscriptionOrDefault } from "../../../api/src/handlers/billing/subscriptionRepo";
+import { getClubById } from "./requireClubOwner";
 
 export async function requireProForAdmin(clubId: string, event: any) {
   const club = await getClubById(clubId);
