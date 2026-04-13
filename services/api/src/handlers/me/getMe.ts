@@ -247,7 +247,18 @@ export const handler = async (event: any) => {
         status: "active"
       };
 
+      console.log("getMe avatar debug", {
+  userId,
+  avatarKey: finalUser.avatarKey,
+  bucket
+});
+
       const avatarUrl = await signPublicMediaUrl(bucket, finalUser.avatarKey);
+
+      console.log("getMe avatar url", {
+  userId,
+  avatarUrl
+});
 
       return json(
         200,
@@ -265,45 +276,44 @@ export const handler = async (event: any) => {
     });
 
     const newUser = {
-      PK: userPK(userId),
-      userId,
-      cognitoUsername,
-      bibId,
+  PK: userPK(userId),
+  userId,
+  cognitoUsername,
+  bibId,
 
-      displayName: null,
-      displayNameLower: global.displayNameLower,
+  displayName: null,
+  displayNameLower: global.displayNameLower,
 
-      avatarKey: null,
-      avatarUrl: null,
-      about: null,
-      pace: null,
-      runTypes: [],
-      availability: [],
-      homeCity: null,
-      homeCityLower: global.homeCityLower,
+  avatarKey: null,
+  about: null,
+  pace: null,
+  runTypes: [],
+  availability: [],
+  homeCity: null,
+  homeCityLower: global.homeCityLower,
 
-      showEmail: false,
-      showPhoneNumber: false,
+  showEmail: false,
+  showPhoneNumber: false,
 
-      emailCached: emailLower,
-      phoneNumberCached: phoneNumber ?? null,
+  emailCached: emailLower,
+  phoneNumberCached: phoneNumber ?? null,
 
-      GSI1PK: emailLower ? `EMAIL#${emailLower}` : null,
-      GSI1SK: `USER#${userId}`,
+  GSI1PK: emailLower ? `EMAIL#${emailLower}` : null,
+  GSI1SK: `USER#${userId}`,
 
-      GSI2PK: global.GSI2PK,
-      GSI2SK: global.GSI2SK,
-      GSI3PK: global.GSI3PK,
-      GSI3SK: global.GSI3SK,
-      GSI4PK: global.GSI4PK,
-      GSI4SK: global.GSI4SK,
+  GSI2PK: global.GSI2PK,
+  GSI2SK: global.GSI2SK,
+  GSI3PK: global.GSI3PK,
+  GSI3SK: global.GSI3SK,
+  GSI4PK: global.GSI4PK,
+  GSI4SK: global.GSI4SK,
 
-      profileVisibility: "public",
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-      lastLoginAt: now
-    };
+  profileVisibility: "public",
+  status: "active",
+  createdAt: now,
+  updatedAt: now,
+  lastLoginAt: now
+};
 
     await ddb.send(
       new PutCommand({

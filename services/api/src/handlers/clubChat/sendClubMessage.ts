@@ -1,28 +1,45 @@
-import { PutCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 import { ddb } from "@runapace/shared/db/dynamo";
-import { clubChatMessageSK, clubChatPK } from "@runapace/shared/db/keys";
+import { clubChatMessageSK, clubChatPK, userPK } from "@runapace/shared/db/keys";
 import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 import { requireClubMember } from "@runapace/shared/middleware/requireClubMember";
 import { badRequest, errorJson, json } from "@runapace/shared/middleware/http";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
 function normalizeText(value: unknown) {
-  return String(value ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return String(value ?? "").replace(/\s+/g, " ").trim();
 }
 
-export const handler = requireAuth(async (event: any) => {
+async function getSenderProfile(userId: string) {
+  try {
+    if (!process.env.USERS_TABLE) return undefined;
+
+    const res = await ddb.send(
+      new GetCommand({
+        TableName: process.env.USERS_TABLE,
+        Key: { PK: userPK(userId) }
+      })
+    );
+
+    return res.Item as any | undefined;
+  } catch (err) {
+    console.error("getSenderProfile failed", err);
+    return undefined;
+  }
+}
+
+export const handler = async (event: any) => {
   try {
     const authed = requireAuth(event);
     if ((authed as any).statusCode) return authed;
 
     const activeCheck = await requireActiveUser(event, authed.userId);
-    if ("statusCode" in activeCheck) return activeCheck;
+    if (activeCheck && "statusCode" in activeCheck) return activeCheck;
 
     const clubId = event.pathParameters?.clubId;
-    const userId = event.requestContext.authorizer?.jwt?.claims?.sub;
+    const userId = authed.userId;
 
     if (!clubId) return badRequest("Missing clubId", event);
     if (!userId) return badRequest("Missing user", event);
@@ -38,13 +55,24 @@ export const handler = requireAuth(async (event: any) => {
       return badRequest("Message must be 1000 characters or less", event);
     }
 
+    const bucket = process.env.UPLOAD_BUCKET;
+    if (!bucket) {
+      return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
+    }
+
     const createdAt = new Date().toISOString();
     const messageId = nanoid(16);
 
-    const claims = event.requestContext.authorizer?.jwt?.claims || {};
-    const senderName = String(
-      claims.name || claims.given_name || claims.email || "Member"
-    ).trim();
+    const sender = await getSenderProfile(userId);
+
+    const senderName = String(sender?.displayName || "Member").trim();
+
+    const senderAvatarKey =
+      typeof sender?.avatarKey === "string" ? sender.avatarKey.trim() : "";
+
+    const senderAvatarUrl = senderAvatarKey
+      ? await signPublicMediaUrl(bucket, senderAvatarKey)
+      : null;
 
     const item = {
       PK: clubChatPK(clubId),
@@ -53,28 +81,23 @@ export const handler = requireAuth(async (event: any) => {
       clubId,
       senderId: userId,
       senderName,
+      senderAvatarKey: senderAvatarKey || null,
+      senderAvatarUrl,
       text,
       type: "text",
       createdAt,
-      updatedAt: createdAt,
+      updatedAt: createdAt
     };
 
     await ddb.send(
       new PutCommand({
         TableName: process.env.CLUB_CHAT_TABLE_NAME!,
         Item: item,
-        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
+        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
       })
     );
 
-    return json(
-      200,
-      {
-        ok: true,
-        item,
-      },
-      event
-    );
+    return json(200, { ok: true, item }, event);
   } catch (err: any) {
     return errorJson(
       500,
@@ -83,4 +106,4 @@ export const handler = requireAuth(async (event: any) => {
       event
     );
   }
-});
+};

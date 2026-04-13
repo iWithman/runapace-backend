@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "ignoreDeprecations": "6.0"
   },
-  "include": ["src/**/*.ts", "../shared/src/middleware/requireProForClubFeature.ts", "../shared/src/middleware/ownerPlan.ts"]
+  "include": ["src/**/*.ts"]
 }

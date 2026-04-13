@@ -3,7 +3,7 @@ import { ddb } from "../db/dynamo";
 import { clubMembersPK, clubMembersSK } from "../db/keys";
 import { forbidden } from "./http";
 
-export async function requireClubMember(clubId: string, userId: string, event: any) {
+export async function getClubMembership(clubId: string, userId: string) {
   const res = await ddb.send(
     new GetCommand({
       TableName: process.env.CLUB_MEMBERS_TABLE!,
@@ -14,7 +14,11 @@ export async function requireClubMember(clubId: string, userId: string, event: a
     })
   );
 
-  const member = res.Item as any | undefined;
+  return res.Item as any | undefined;
+}
+
+export async function requireClubMember(clubId: string, userId: string, event: any) {
+  const member = await getClubMembership(clubId, userId);
 
   if (!member) {
     return forbidden("Members only", event);

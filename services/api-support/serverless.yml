@@ -66,6 +66,8 @@ provider:
     EVENT_CHECKINS_TABLE: ${cf:${self:custom.infraStack}.EventCheckinsTableName, "${self:custom.ssmPrefix}-${sls:stage}-event-checkins"}
     EVENTS_TABLE: ${cf:${self:custom.infraStack}.EventsTableName, "${self:custom.ssmPrefix}-Events-${sls:stage}"}
 
+    CHAT_CONNECTIONS_TABLE: ${self:custom.ssmPrefix}-${sls:stage}-chat-connections
+    
     COGNITO_USER_POOL_ID: ${self:custom.cognito.poolId}
 
   iam:

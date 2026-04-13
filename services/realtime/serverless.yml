@@ -1,0 +1,71 @@
+org: withman
+app: runapace
+service: runapace-realtime
+
+custom:
+  ssmPrefix: runapace
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  profile: runapace
+  stage: ${opt:stage, 'dev'}
+  stackName: ${self:service}-${sls:stage}
+
+  environment:
+    STAGE: ${self:provider.stage}
+    CLUB_CHAT_TABLE_NAME: ${cf:runapace-infra-${sls:stage}.ClubChatTableName, "${self:custom.ssmPrefix}-${sls:stage}-club-chat"}
+    CHAT_CONNECTIONS_TABLE: ${cf:runapace-infra-${sls:stage}.ChatConnectionsTableName, "${self:custom.ssmPrefix}-${sls:stage}-chat-connections"}
+    CLUB_MEMBERS_TABLE: ${cf:runapace-infra-${sls:stage}.ClubMembersTableName, "${self:custom.ssmPrefix}-ClubMembers-${sls:stage}"}
+    COGNITO_USER_POOL_ID: ${cf:runapace-infra-${sls:stage}.CognitoUserPoolId}
+    USERS_TABLE: ${cf:runapace-infra-${sls:stage}.UsersTableName, "${self:custom.ssmPrefix}-Users-${sls:stage}"}
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+          Resource: "*"
+        - Effect: Allow
+          Action:
+            - execute-api:ManageConnections
+          Resource: "*"
+
+plugins:
+  - serverless-offline
+
+functions:
+  wsConnect:
+    handler: src/handlers/connect.handler
+    events:
+      - websocket:
+          route: $connect
+
+  wsDisconnect:
+    handler: src/handlers/disconnect.handler
+    events:
+      - websocket:
+          route: $disconnect
+
+  wsDefault:
+    handler: src/handlers/default.handler
+    events:
+      - websocket:
+          route: $default
+
+  wsJoinClubChat:
+    handler: src/handlers/joinClubChat.handler
+    events:
+      - websocket:
+          route: joinClubChat
+
+  wsSendClubMessage:
+    handler: src/handlers/sendClubMessage.handler
+    events:
+      - websocket:
+          route: sendClubMessage

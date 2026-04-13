@@ -87,6 +87,7 @@ provider:
 
     CLUBS_GSI_GEO: GSI_GEO
     CLUB_CHAT_TABLE_NAME: ${cf:${self:custom.infraStack}.ClubChatTableName, "${self:custom.ssmPrefix}-${sls:stage}-club-chat"}
+    CHAT_CONNECTIONS_TABLE: ${cf:runapace-support-${sls:stage}.ChatConnectionsTableName, "${self:custom.ssmPrefix}-${sls:stage}-chat-connections"}
 
   iam:
     role:
