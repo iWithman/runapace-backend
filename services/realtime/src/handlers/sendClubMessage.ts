@@ -46,10 +46,8 @@ function wsClient(event: any) {
     ? `https://${domain}/${stage}`
     : `https://${domain}`;
 
-  console.log("[ws-send] management endpoint", endpoint);
-
   return new ApiGatewayManagementApiClient({
-    endpoint,
+    endpoint
   });
 }
 
@@ -60,7 +58,7 @@ async function getSenderProfile(userId: string) {
     const res = await ddb.send(
       new GetCommand({
         TableName: process.env.USERS_TABLE,
-        Key: { PK: userPK(userId) },
+        Key: { PK: userPK(userId) }
       })
     );
 
@@ -73,8 +71,6 @@ async function getSenderProfile(userId: string) {
 
 export const handler = async (event: any) => {
   try {
-    console.log("[ws-send] requestContext", event?.requestContext);
-    console.log("[ws-send] raw body", event?.body);
 
     const connectionId = event?.requestContext?.connectionId;
     if (!connectionId) {
@@ -86,8 +82,8 @@ export const handler = async (event: any) => {
         TableName: process.env.CHAT_CONNECTIONS_TABLE!,
         Key: {
           PK: connectionPK(connectionId),
-          SK: connectionSK(),
-        },
+          SK: connectionSK()
+        }
       })
     );
 
@@ -101,8 +97,6 @@ export const handler = async (event: any) => {
     const body = JSON.parse(event?.body || "{}");
     const clubId = body?.clubId;
     const text = normalizeText(body?.text);
-
-    console.log("[ws-send] parsed payload", { connectionId, userId, clubId, text });
 
     if (!clubId) return { statusCode: 400, body: "Missing clubId" };
     if (!text) return { statusCode: 400, body: "Message text is required" };
@@ -144,39 +138,40 @@ export const handler = async (event: any) => {
       senderId: userId,
       senderName,
       senderAvatarKey: senderAvatarKey || null,
-      senderAvatarUrl,
       text,
       type: "text",
       createdAt,
-      updatedAt: createdAt,
+      updatedAt: createdAt
     };
 
     await ddb.send(
       new PutCommand({
         TableName: process.env.CLUB_CHAT_TABLE_NAME!,
         Item: item,
+        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
       })
     );
 
-    console.log("[ws-send] saved message", { clubId, messageId });
 
     const conns = await ddb.send(
       new QueryCommand({
         TableName: process.env.CHAT_CONNECTIONS_TABLE!,
         KeyConditionExpression: "PK = :pk",
         ExpressionAttributeValues: {
-          ":pk": clubConnPK(clubId),
-        },
+          ":pk": clubConnPK(clubId)
+        }
       })
     );
 
-    console.log("[ws-send] connections found", conns.Items?.length || 0);
-
     const client = wsClient(event);
+
+    const liveItem = {
+      ...item,
+      senderAvatarUrl
+    };
 
     for (const conn of conns.Items || []) {
       try {
-        console.log("[ws-send] posting to connection", conn.connectionId);
 
         await client.send(
           new PostToConnectionCommand({
@@ -185,19 +180,14 @@ export const handler = async (event: any) => {
               JSON.stringify({
                 type: "clubMessageCreated",
                 clubId,
-                item,
+                item: liveItem
               })
-            ),
+            )
           })
         );
+
       } catch (err: any) {
         const statusCode = err?.$metadata?.httpStatusCode;
-
-        console.error("[ws-send] postToConnection failed", {
-          connectionId: conn.connectionId,
-          statusCode,
-          message: err?.message,
-        });
 
         if (statusCode === 410) {
           await ddb.send(
@@ -205,8 +195,8 @@ export const handler = async (event: any) => {
               TableName: process.env.CHAT_CONNECTIONS_TABLE!,
               Key: {
                 PK: clubConnPK(clubId),
-                SK: conn.SK,
-              },
+                SK: conn.SK
+              }
             })
           );
         }

@@ -40,15 +40,12 @@ function wsClient(event: any) {
     ? `https://${domain}/${stage}`
     : `https://${domain}`;
 
-  console.log("[ws-join] management endpoint", endpoint);
 
   return new ApiGatewayManagementApiClient({ endpoint });
 }
 
 export const handler = async (event: any) => {
   try {
-    console.log("[ws-join] requestContext", JSON.stringify(event?.requestContext, null, 2));
-    console.log("[ws-join] raw body", event?.body);
 
     const connectionId = event?.requestContext?.connectionId;
     if (!connectionId) {
@@ -74,8 +71,6 @@ export const handler = async (event: any) => {
 
     const body = JSON.parse(event?.body || "{}");
     const clubId = body?.clubId;
-
-    console.log("[ws-join] parsed", { connectionId, userId, clubId });
 
     if (!clubId) {
       return { statusCode: 400, body: "Missing clubId" };
@@ -116,6 +111,12 @@ export const handler = async (event: any) => {
       })
     );
 
+    console.log("[ws-join] saved room subscription", {
+      connectionId,
+      clubId,
+      userId,
+    });
+
     const client = wsClient(event);
 
     await client.send(
@@ -129,14 +130,6 @@ export const handler = async (event: any) => {
         ),
       })
     );
-
-    console.log("[ws-join] joined", {
-      connectionId,
-      userId,
-      clubId,
-      domainName: event?.requestContext?.domainName,
-      stage: event?.requestContext?.stage,
-    });
 
     return {
       statusCode: 200,

@@ -25,7 +25,7 @@ async function getSenderProfile(userId: string) {
 
     return res.Item as any | undefined;
   } catch (err) {
-    console.error("getSenderProfile failed", err);
+    console.error("[http-send] getSenderProfile failed", err);
     return undefined;
   }
 }
@@ -65,7 +65,13 @@ export const handler = async (event: any) => {
 
     const sender = await getSenderProfile(userId);
 
-    const senderName = String(sender?.displayName || "Member").trim();
+    const senderName = String(
+      sender?.displayName ||
+        sender?.name ||
+        sender?.preferred_username ||
+        sender?.email ||
+        "Member"
+    ).trim();
 
     const senderAvatarKey =
       typeof sender?.avatarKey === "string" ? sender.avatarKey.trim() : "";
@@ -82,7 +88,6 @@ export const handler = async (event: any) => {
       senderId: userId,
       senderName,
       senderAvatarKey: senderAvatarKey || null,
-      senderAvatarUrl,
       text,
       type: "text",
       createdAt,
@@ -97,7 +102,12 @@ export const handler = async (event: any) => {
       })
     );
 
-    return json(200, { ok: true, item }, event);
+    const responseItem = {
+      ...item,
+      senderAvatarUrl
+    };
+
+    return json(200, { ok: true, item: responseItem }, event);
   } catch (err: any) {
     return errorJson(
       500,

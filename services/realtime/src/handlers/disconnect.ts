@@ -13,11 +13,18 @@ function roomConnIndexPK(connectionId: string) {
   return `CONNROOM#${connectionId}`;
 }
 
+function clubConnPK(clubId: string) {
+  return `CHATCONN#CLUB#${clubId}`;
+}
+
+function clubConnSK(connectionId: string) {
+  return `CONN#${connectionId}`;
+}
+
 export const handler = async (event: any) => {
   const connectionId = event?.requestContext?.connectionId;
 
   try {
-    console.log("[ws-disconnect] requestContext", event?.requestContext);
 
     if (!connectionId) {
       return { statusCode: 200, body: "No connectionId." };
@@ -44,6 +51,8 @@ export const handler = async (event: any) => {
     );
 
     for (const item of joinedRooms.Items || []) {
+      const clubId = item.clubId;
+
       await ddb.send(
         new DeleteCommand({
           TableName: process.env.CHAT_CONNECTIONS_TABLE!,
@@ -53,12 +62,19 @@ export const handler = async (event: any) => {
           },
         })
       );
-    }
 
-    console.log("[ws-disconnect] cleaned up", {
-      connectionId,
-      roomCount: joinedRooms.Items?.length || 0,
-    });
+      if (clubId) {
+        await ddb.send(
+          new DeleteCommand({
+            TableName: process.env.CHAT_CONNECTIONS_TABLE!,
+            Key: {
+              PK: clubConnPK(clubId),
+              SK: clubConnSK(connectionId),
+            },
+          })
+        );
+      }
+    }
 
     return {
       statusCode: 200,

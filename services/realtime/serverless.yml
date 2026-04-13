@@ -20,6 +20,7 @@ provider:
     CLUB_MEMBERS_TABLE: ${cf:runapace-infra-${sls:stage}.ClubMembersTableName, "${self:custom.ssmPrefix}-ClubMembers-${sls:stage}"}
     COGNITO_USER_POOL_ID: ${cf:runapace-infra-${sls:stage}.CognitoUserPoolId}
     USERS_TABLE: ${cf:runapace-infra-${sls:stage}.UsersTableName, "${self:custom.ssmPrefix}-Users-${sls:stage}"}
+    UPLOAD_BUCKET: ${cf:runapace-infra-${sls:stage}.UploadBucketName}
 
   iam:
     role:
@@ -42,12 +43,17 @@ plugins:
 functions:
   wsConnect:
     handler: src/handlers/connect.handler
+    environment:
+      CHAT_CONNECTIONS_TABLE: ${self:provider.environment.CHAT_CONNECTIONS_TABLE}
+      COGNITO_USER_POOL_ID: ${self:provider.environment.COGNITO_USER_POOL_ID}
     events:
       - websocket:
           route: $connect
 
   wsDisconnect:
     handler: src/handlers/disconnect.handler
+    environment:
+      CHAT_CONNECTIONS_TABLE: ${self:provider.environment.CHAT_CONNECTIONS_TABLE}
     events:
       - websocket:
           route: $disconnect
@@ -60,12 +66,21 @@ functions:
 
   wsJoinClubChat:
     handler: src/handlers/joinClubChat.handler
+    environment:
+      CHAT_CONNECTIONS_TABLE: ${self:provider.environment.CHAT_CONNECTIONS_TABLE}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
     events:
       - websocket:
           route: joinClubChat
 
   wsSendClubMessage:
     handler: src/handlers/sendClubMessage.handler
+    environment:
+      CHAT_CONNECTIONS_TABLE: ${self:provider.environment.CHAT_CONNECTIONS_TABLE}
+      CLUB_CHAT_TABLE_NAME: ${self:provider.environment.CLUB_CHAT_TABLE_NAME}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      USERS_TABLE: ${self:provider.environment.USERS_TABLE}
+      UPLOAD_BUCKET: ${self:provider.environment.UPLOAD_BUCKET}
     events:
       - websocket:
           route: sendClubMessage

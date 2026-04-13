@@ -66,7 +66,7 @@ export const handler = async (event: any) => {
     const senderIds = Array.from(
       new Set(
         rawItems
-          .filter((m: any) => !m.senderAvatarUrl && m.senderId)
+          .filter((m: any) => m.senderId)
           .map((m: any) => String(m.senderId))
       )
     );
@@ -93,20 +93,22 @@ export const handler = async (event: any) => {
 
     const items = await Promise.all(
       rawItems.map(async (m: any) => {
-        if (m.senderAvatarUrl) return m;
-
         const u = usersById[String(m.senderId)];
-        const avatarKey =
-          m.senderAvatarKey ??
-          (typeof u?.avatarKey === "string" ? u.avatarKey.trim() : null);
 
-        const senderAvatarUrl = avatarKey
-          ? await signPublicMediaUrl(bucket, avatarKey)
+        const senderAvatarKey =
+          typeof m.senderAvatarKey === "string" && m.senderAvatarKey.trim()
+            ? m.senderAvatarKey.trim()
+            : typeof u?.avatarKey === "string" && u.avatarKey.trim()
+            ? u.avatarKey.trim()
+            : null;
+
+        const senderAvatarUrl = senderAvatarKey
+          ? await signPublicMediaUrl(bucket, senderAvatarKey)
           : null;
 
         return {
           ...m,
-          senderAvatarKey: avatarKey ?? null,
+          senderAvatarKey,
           senderAvatarUrl
         };
       })

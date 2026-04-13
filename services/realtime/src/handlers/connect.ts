@@ -12,11 +12,6 @@ function connectionSK() {
 
 export const handler = async (event: any) => {
   try {
-    console.log("[ws-connect] requestContext", JSON.stringify(event?.requestContext, null, 2));
-    console.log("[ws-connect] domainName", event?.requestContext?.domainName);
-    console.log("[ws-connect] stage", event?.requestContext?.stage);
-    console.log("[ws-connect] routeKey", event?.requestContext?.routeKey);
-    console.log("[ws-connect] query", event?.queryStringParameters);
 
     const token =
       event?.queryStringParameters?.token ||
@@ -48,13 +43,6 @@ export const handler = async (event: any) => {
         },
       })
     );
-
-    console.log("[ws-connect] connected", {
-      connectionId,
-      userId,
-      domainName: event?.requestContext?.domainName,
-      stage: event?.requestContext?.stage,
-    });
 
     return {
       statusCode: 200,
