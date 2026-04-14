@@ -13,10 +13,12 @@ import { ddb } from "@runapace/shared/db/dynamo";
 import {
   clubChatMessageSK,
   clubChatPK,
+  clubMembersPK,
   userPK,
 } from "@runapace/shared/db/keys";
 import { requireClubMember } from "@runapace/shared/middleware/requireClubMember";
 import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
+import { notifyClubChatMembers } from "@runapace/shared/services/notificationService";
 
 function connectionPK(connectionId: string) {
   return `CONN#${connectionId}`;
@@ -47,7 +49,7 @@ function wsClient(event: any) {
     : `https://${domain}`;
 
   return new ApiGatewayManagementApiClient({
-    endpoint
+    endpoint,
   });
 }
 
@@ -58,7 +60,7 @@ async function getSenderProfile(userId: string) {
     const res = await ddb.send(
       new GetCommand({
         TableName: process.env.USERS_TABLE,
-        Key: { PK: userPK(userId) }
+        Key: { PK: userPK(userId) },
       })
     );
 
@@ -69,9 +71,56 @@ async function getSenderProfile(userId: string) {
   }
 }
 
+async function getClubSummary(clubId: string) {
+  try {
+    if (!process.env.CLUBS_TABLE) return undefined;
+
+    const res = await ddb.send(
+      new GetCommand({
+        TableName: process.env.CLUBS_TABLE,
+        Key: { PK: `CLUB#${clubId}` },
+      })
+    );
+
+    return res.Item as any | undefined;
+  } catch (err) {
+    console.error("[ws-send] getClubSummary failed", err);
+    return undefined;
+  }
+}
+
+async function getClubChatNotificationUserIds(clubId: string, senderUserId: string) {
+  try {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.CLUB_MEMBERS_TABLE!,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: {
+          ":pk": clubMembersPK(clubId),
+        },
+      })
+    );
+
+    return (res.Items ?? [])
+      .filter(
+        (it: any) =>
+          !!it?.chatJoinedAt &&
+          it?.chatNotificationsEnabled !== false
+      )
+      .map((it: any) => {
+        // ✅ FIX: extract userId from SK
+        const sk = String(it?.SK || "");
+        return sk.startsWith("USER#") ? sk.replace("USER#", "") : "";
+      })
+      .filter((id: string) => !!id && id !== senderUserId);
+  } catch (err) {
+    console.error("[chat] getClubChatNotificationUserIds failed", err);
+    return [];
+  }
+}
+
 export const handler = async (event: any) => {
   try {
-
     const connectionId = event?.requestContext?.connectionId;
     if (!connectionId) {
       return { statusCode: 400, body: "Missing connectionId" };
@@ -82,8 +131,8 @@ export const handler = async (event: any) => {
         TableName: process.env.CHAT_CONNECTIONS_TABLE!,
         Key: {
           PK: connectionPK(connectionId),
-          SK: connectionSK()
-        }
+          SK: connectionSK(),
+        },
       })
     );
 
@@ -113,7 +162,10 @@ export const handler = async (event: any) => {
     const createdAt = new Date().toISOString();
     const messageId = nanoid(16);
 
-    const sender = await getSenderProfile(userId);
+    const [sender, club] = await Promise.all([
+      getSenderProfile(userId),
+      getClubSummary(clubId),
+    ]);
 
     const senderName = String(
       sender?.displayName ||
@@ -141,25 +193,24 @@ export const handler = async (event: any) => {
       text,
       type: "text",
       createdAt,
-      updatedAt: createdAt
+      updatedAt: createdAt,
     };
 
     await ddb.send(
       new PutCommand({
         TableName: process.env.CLUB_CHAT_TABLE_NAME!,
         Item: item,
-        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
       })
     );
-
 
     const conns = await ddb.send(
       new QueryCommand({
         TableName: process.env.CHAT_CONNECTIONS_TABLE!,
         KeyConditionExpression: "PK = :pk",
         ExpressionAttributeValues: {
-          ":pk": clubConnPK(clubId)
-        }
+          ":pk": clubConnPK(clubId),
+        },
       })
     );
 
@@ -167,12 +218,11 @@ export const handler = async (event: any) => {
 
     const liveItem = {
       ...item,
-      senderAvatarUrl
+      senderAvatarUrl,
     };
 
     for (const conn of conns.Items || []) {
       try {
-
         await client.send(
           new PostToConnectionCommand({
             ConnectionId: conn.connectionId,
@@ -180,12 +230,11 @@ export const handler = async (event: any) => {
               JSON.stringify({
                 type: "clubMessageCreated",
                 clubId,
-                item: liveItem
+                item: liveItem,
               })
-            )
+            ),
           })
         );
-
       } catch (err: any) {
         const statusCode = err?.$metadata?.httpStatusCode;
 
@@ -195,12 +244,31 @@ export const handler = async (event: any) => {
               TableName: process.env.CHAT_CONNECTIONS_TABLE!,
               Key: {
                 PK: clubConnPK(clubId),
-                SK: conn.SK
-              }
+                SK: conn.SK,
+              },
             })
           );
         }
       }
+    }
+
+    try {
+      const recipients = await getClubChatNotificationUserIds(clubId, userId);
+
+      await notifyClubChatMembers({
+        clubId,
+        recipients,
+        actorUserId: userId,
+        actor: {
+          displayName: senderName,
+          email: sender?.email ?? null,
+        },
+        clubName: String(club?.name ?? "Club"),
+        messageId,
+        messagePreview: text.length > 90 ? `${text.slice(0, 90)}…` : text,
+      });
+    } catch (notifyErr) {
+      console.error("[ws-send] chat notification fanout failed", notifyErr);
     }
 
     return { statusCode: 200, body: "Sent." };

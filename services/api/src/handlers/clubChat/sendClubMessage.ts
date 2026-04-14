@@ -1,12 +1,18 @@
-import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { nanoid } from "nanoid";
 import { ddb } from "@runapace/shared/db/dynamo";
-import { clubChatMessageSK, clubChatPK, userPK } from "@runapace/shared/db/keys";
+import {
+  clubChatMessageSK,
+  clubChatPK,
+  clubMembersPK,
+  userPK
+} from "@runapace/shared/db/keys";
 import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 import { requireClubMember } from "@runapace/shared/middleware/requireClubMember";
 import { badRequest, errorJson, json } from "@runapace/shared/middleware/http";
 import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
+import { notifyClubChatMembers } from "@runapace/shared/services/notificationService";
 
 function normalizeText(value: unknown) {
   return String(value ?? "").replace(/\s+/g, " ").trim();
@@ -19,7 +25,7 @@ async function getSenderProfile(userId: string) {
     const res = await ddb.send(
       new GetCommand({
         TableName: process.env.USERS_TABLE,
-        Key: { PK: userPK(userId) }
+        Key: { PK: userPK(userId) },
       })
     );
 
@@ -27,6 +33,54 @@ async function getSenderProfile(userId: string) {
   } catch (err) {
     console.error("[http-send] getSenderProfile failed", err);
     return undefined;
+  }
+}
+
+async function getClubSummary(clubId: string) {
+  try {
+    if (!process.env.CLUBS_TABLE) return undefined;
+
+    const res = await ddb.send(
+      new GetCommand({
+        TableName: process.env.CLUBS_TABLE,
+        Key: { PK: `CLUB#${clubId}` },
+      })
+    );
+
+    return res.Item as any | undefined;
+  } catch (err) {
+    console.error("[http-send] getClubSummary failed", err);
+    return undefined;
+  }
+}
+
+async function getClubChatNotificationUserIds(clubId: string, senderUserId: string) {
+  try {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: process.env.CLUB_MEMBERS_TABLE!,
+        KeyConditionExpression: "PK = :pk",
+        ExpressionAttributeValues: {
+          ":pk": clubMembersPK(clubId),
+        },
+      })
+    );
+
+    return (res.Items ?? [])
+      .filter(
+        (it: any) =>
+          !!it?.chatJoinedAt &&
+          it?.chatNotificationsEnabled !== false
+      )
+      .map((it: any) => {
+        // ✅ FIX: extract userId from SK
+        const sk = String(it?.SK || "");
+        return sk.startsWith("USER#") ? sk.replace("USER#", "") : "";
+      })
+      .filter((id: string) => !!id && id !== senderUserId);
+  } catch (err) {
+    console.error("[chat] getClubChatNotificationUserIds failed", err);
+    return [];
   }
 }
 
@@ -63,7 +117,10 @@ export const handler = async (event: any) => {
     const createdAt = new Date().toISOString();
     const messageId = nanoid(16);
 
-    const sender = await getSenderProfile(userId);
+    const [sender, club] = await Promise.all([
+      getSenderProfile(userId),
+      getClubSummary(clubId),
+    ]);
 
     const senderName = String(
       sender?.displayName ||
@@ -91,20 +148,39 @@ export const handler = async (event: any) => {
       text,
       type: "text",
       createdAt,
-      updatedAt: createdAt
+      updatedAt: createdAt,
     };
 
     await ddb.send(
       new PutCommand({
         TableName: process.env.CLUB_CHAT_TABLE_NAME!,
         Item: item,
-        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)"
+        ConditionExpression: "attribute_not_exists(PK) AND attribute_not_exists(SK)",
       })
     );
 
+    try {
+      const recipients = await getClubChatNotificationUserIds(clubId, userId);
+
+      await notifyClubChatMembers({
+        clubId,
+        recipients,
+        actorUserId: userId,
+        actor: {
+          displayName: senderName,
+          email: sender?.email ?? null,
+        },
+        clubName: String(club?.name ?? "Club"),
+        messageId,
+        messagePreview: text.length > 90 ? `${text.slice(0, 90)}…` : text,
+      });
+    } catch (notifyErr) {
+      console.error("[http-send] chat notification fanout failed", notifyErr);
+    }
+
     const responseItem = {
       ...item,
-      senderAvatarUrl
+      senderAvatarUrl,
     };
 
     return json(200, { ok: true, item: responseItem }, event);

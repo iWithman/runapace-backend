@@ -20,6 +20,7 @@ provider:
     CLUB_MEMBERS_TABLE: ${cf:runapace-infra-${sls:stage}.ClubMembersTableName, "${self:custom.ssmPrefix}-ClubMembers-${sls:stage}"}
     COGNITO_USER_POOL_ID: ${cf:runapace-infra-${sls:stage}.CognitoUserPoolId}
     USERS_TABLE: ${cf:runapace-infra-${sls:stage}.UsersTableName, "${self:custom.ssmPrefix}-Users-${sls:stage}"}
+    NOTIFICATIONS_TABLE: ${cf:runapace-infra-${sls:stage}.NotificationsTableName, "${self:custom.ssmPrefix}-${sls:stage}-notifications"}
     UPLOAD_BUCKET: ${cf:runapace-infra-${sls:stage}.UploadBucketName}
 
   iam:
@@ -28,6 +29,8 @@ provider:
         - Effect: Allow
           Action:
             - dynamodb:GetItem
+            - dynamodb:BatchGetItem
+            - dynamodb:BatchWriteItem
             - dynamodb:PutItem
             - dynamodb:DeleteItem
             - dynamodb:Query

@@ -16,6 +16,7 @@ function canPost(role: Role, allowMemberPosts: boolean) {
 function canInvite(role: Role) {
   return role === "owner" || role === "admin";
 }
+
 function canManageMembers(role: Role) {
   return role === "owner" || role === "admin";
 }
@@ -28,12 +29,14 @@ export const handler = async (event: any) => {
     const active = await requireActiveUser(event, authed.userId);
     if ((active as any).statusCode) return active;
 
-
     const clubId = event?.pathParameters?.clubId as string;
     if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
 
     const clubRes = await ddb.send(
-      new GetCommand({ TableName: process.env.CLUBS_TABLE!, Key: { PK: clubPK(clubId) } })
+      new GetCommand({
+        TableName: process.env.CLUBS_TABLE!,
+        Key: { PK: clubPK(clubId) },
+      })
     );
     const club = clubRes.Item as any;
     if (!club) return notFound("Club not found", event);
@@ -59,7 +62,9 @@ export const handler = async (event: any) => {
         canPost: canPost(role, allowMemberPosts),
         canManageMembers: canManageMembers(role),
         canInvite: canInvite(role),
-        allowMemberPosts
+        allowMemberPosts,
+        chatJoinedAt: membership?.chatJoinedAt ?? null,
+        chatNotificationsEnabled: membership?.chatNotificationsEnabled ?? false,
       },
       event
     );

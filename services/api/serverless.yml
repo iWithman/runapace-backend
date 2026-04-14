@@ -534,3 +534,45 @@ functions:
           method: POST
           path: /clubs/{clubId}/messages
           authorizer: cognitoJwt
+
+  getUnreadChatCount:
+    handler: src/handlers/clubChat/getUnreadChatCount.handler
+    environment:
+      NOTIFICATIONS_TABLE: ${self:provider.environment.NOTIFICATIONS_TABLE}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/chat/unread-count
+          authorizer: cognitoJwt
+
+  markClubChatRead:
+    handler: src/handlers/clubChat/markClubChatRead.handler
+    environment:
+      NOTIFICATIONS_TABLE: ${self:provider.environment.NOTIFICATIONS_TABLE}
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/chat/mark-read
+          authorizer: cognitoJwt
+
+  leaveClubChatAlerts:
+    handler: src/handlers/clubChat/leaveClubChatAlerts.handler
+    environment:
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/chat/alerts/leave
+          authorizer: cognitoJwt
+
+  joinClubChatAlerts:
+    handler: src/handlers/clubChat/joinClubChatAlerts.handler
+    environment:
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+    events:
+      - httpApi:
+          method: POST
+          path: /clubs/{clubId}/chat/alerts/join
+          authorizer: cognitoJwt

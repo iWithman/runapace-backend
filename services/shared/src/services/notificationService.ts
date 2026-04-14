@@ -29,7 +29,8 @@ export type NotificationType =
   | "ROLE_CHANGED"
   | "NEW_MEMBER"
   | "LIKE"
-  | "COMMENT";
+  | "COMMENT"
+  | "CLUB_CHAT_MESSAGE";
 
 export type NotificationEntity =
   | { kind: "club"; id: string }
@@ -48,7 +49,8 @@ const PUSH_TYPES = new Set([
   "EVENT_RESCHEDULED",
   "ANNOUNCEMENT",
   "JOIN_ACCEPTED",
-  "COMMENT"
+  "COMMENT",
+  "CLUB_CHAT_MESSAGE"
 ] as const);
 
 function shouldPush(type: string) {
@@ -161,6 +163,7 @@ export async function fanoutNotificationsAndMaybePush(items: any[]) {
     }
 
     if (pushMessages.length) await sendExpoPush(pushMessages);
+    
   } catch (e) {
     console.error("fanoutNotificationsAndMaybePush push failed:", e);
   }
@@ -201,6 +204,9 @@ export async function sendExpoPush(messages: ExpoPushMessage[]) {
     });
 
     const failures = (json?.data as any[])?.filter((t) => t?.status === "error") ?? [];
+
+    console.error("Expo push failed:", res.status, json);
+console.error("Expo push ticket failures:", failures);
     if (failures.length) console.error("Expo push ticket failures:", failures);
   }
 }
@@ -279,12 +285,48 @@ export type CreateNotificationInput = {
   ttl?: number;
 };
 
+function normalizeNotificationUserId(value: unknown): string {
+  if (typeof value === "string") {
+    return value.startsWith("USER#") ? value.slice(5) : value;
+  }
+
+  if (typeof value === "number") {
+    return String(value);
+  }
+
+  if (value && typeof value === "object") {
+    const maybe = value as any;
+
+    if (typeof maybe.userId === "string") {
+      return maybe.userId.startsWith("USER#")
+        ? maybe.userId.slice(5)
+        : maybe.userId;
+    }
+
+    if (typeof maybe.id === "string") {
+      return maybe.id.startsWith("USER#")
+        ? maybe.id.slice(5)
+        : maybe.id;
+    }
+
+    if (typeof maybe.PK === "string" && maybe.PK.startsWith("USER#")) {
+      return maybe.PK.slice(5);
+    }
+  }
+
+  throw new Error(`Invalid notification userId: ${JSON.stringify(value)}`);
+}
+
 export function buildNotification(input: CreateNotificationInput) {
   const notificationId = `n_${randomUUID()}`;
   const createdAt = new Date().toISOString();
 
-  const cleanUserId = (id: string) => (id.startsWith("USER#") ? id.slice(5) : id);
-  const userId = cleanUserId(input.userId);
+  console.log("[notifications] buildNotification input.userId", {
+    raw: input.userId,
+    type: typeof input.userId,
+  });
+
+  const userId = normalizeNotificationUserId(input.userId);
 
 
   const item: any = {
@@ -630,3 +672,96 @@ export async function notifyClubMembers({
   }
 }
 
+export async function notifyClubChatMembers({
+  clubId,
+  recipients,
+  actorUserId,
+  actor,
+  clubName,
+  messageId,
+  messagePreview,
+}: {
+  clubId: string;
+  recipients: string[];
+  actorUserId: string;
+  actor: { displayName?: string | null; email?: string | null };
+  clubName: string;
+  messageId: string;
+  messagePreview: string;
+}) {
+  const sender = actor.displayName || actor.email || "Someone";
+
+  return notifyClubMembers({
+    clubId,
+    recipients,
+    actorUserId,
+    actor,
+    type: "CLUB_CHAT_MESSAGE",
+    title: `New message in ${clubName}`,
+    message: `${sender}: ${messagePreview}`,
+    route: `/clubs/${clubId}/chat`,
+    entity: { kind: "club", id: clubId },
+    metadata: {
+      clubId,
+      kind: "club_chat",
+      messageId,
+    },
+  });
+}
+
+export async function markClubChatRead(userId: string, clubId: string, cap = 200) {
+  const now = new Date().toISOString();
+
+  const unreadResp = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE,
+      IndexName: GSI1,
+      KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :u)",
+      ExpressionAttributeValues: {
+        ":pk": notifUnreadGsi1Pk(userId),
+        ":u": "UNREAD#",
+      },
+      ScanIndexForward: false,
+      Limit: cap,
+    })
+  );
+
+  const unread = (unreadResp.Items ?? []).filter(
+    (it: any) => it.type === "CLUB_CHAT_MESSAGE" && it.clubId === clubId
+  );
+
+  for (const it of unread) {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: TABLE,
+        Key: { PK: it.PK, SK: it.SK },
+        UpdateExpression: "SET isRead = :t, readAt = :now REMOVE GSI1PK, GSI1SK",
+        ExpressionAttributeValues: {
+          ":t": true,
+          ":now": now,
+        },
+      })
+    );
+  }
+
+  return unread.length;
+}
+
+export async function unreadChatCountForClub(userId: string, clubId: string) {
+  const resp = await ddb.send(
+    new QueryCommand({
+      TableName: TABLE,
+      IndexName: GSI1,
+      KeyConditionExpression: "GSI1PK = :pk AND begins_with(GSI1SK, :u)",
+      ExpressionAttributeValues: {
+        ":pk": notifUnreadGsi1Pk(userId),
+        ":u": "UNREAD#",
+      },
+    })
+  );
+
+  const items = resp.Items ?? [];
+  return items.filter(
+    (it: any) => it.type === "CLUB_CHAT_MESSAGE" && it.clubId === clubId
+  ).length;
+}
