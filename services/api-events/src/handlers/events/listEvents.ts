@@ -1,9 +1,9 @@
 import { QueryCommand, BatchGetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
+import { ddb } from "@runapace/shared/db/dynamo";
 import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 import { forbidden, json, errorJson } from "@runapace/shared/middleware/http";
 import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
-import { eventPK, rsvpPK, rsvpSK } from "../../../../shared/src/db/keys";
+import { eventPK, rsvpPK, rsvpSK } from "@runapace/shared/db/keys";
 import { decodeCursor, encodeCursor, parseLimit } from "@runapace/shared/lib/pagination";
 import { getUserRole } from "@runapace/shared/services/authzService";
 import { chunk } from "lodash";

@@ -4,8 +4,8 @@ import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 import { forbidden, json, errorJson } from "@runapace/shared/middleware/http";
 import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 import { requirePermission } from "@runapace/shared/services/authzService";
-import { checkinPK, clubMembersPK, clubMembersSK } from "../../../../shared/src/db/keys";
-import { lookupEventById } from "../../../../shared/src/services/eventLookup";
+import { checkinPK, clubMembersPK, clubMembersSK } from "@runapace/shared/db/keys";
+import { lookupEventById } from "@runapace/shared/services/eventLookup";
 
 export const handler = async (event: any) => {
   try {

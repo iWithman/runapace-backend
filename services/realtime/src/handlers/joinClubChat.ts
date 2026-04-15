@@ -111,12 +111,6 @@ export const handler = async (event: any) => {
       })
     );
 
-    console.log("[ws-join] saved room subscription", {
-      connectionId,
-      clubId,
-      userId,
-    });
-
     const client = wsClient(event);
 
     await client.send(

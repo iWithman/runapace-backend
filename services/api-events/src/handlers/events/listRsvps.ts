@@ -1,6 +1,6 @@
 import { QueryCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
-import { rsvpPK } from "../../../../shared/src/db/keys";
+import { ddb } from "@runapace/shared/db/dynamo";
+import { rsvpPK } from "@runapace/shared/db/keys";
 import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 import { forbidden, json } from "@runapace/shared/middleware/http";
 import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";

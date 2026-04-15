@@ -1,5 +1,5 @@
 import { TransactWriteCommand, GetCommand } from "@aws-sdk/lib-dynamodb";
-import { ddb } from "../../../../shared/src/db/dynamo";
+import { ddb } from "@runapace/shared/db/dynamo";
 import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 import { forbidden, json, errorJson, notFound } from "@runapace/shared/middleware/http";
 import {
@@ -12,10 +12,10 @@ import {
   userPK,
   clubAnalyticsPK,
   clubAnalyticsSK
-} from "../../../../shared/src/db/keys";
+} from "@runapace/shared/db/keys";
 import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
 import { getUserRole } from "@runapace/shared/services/authzService";
-import { lookupEventById } from "../../../../shared/src/services/eventLookup";
+import { lookupEventById } from "@runapace/shared/services/eventLookup";
 import { nowISO } from "@runapace/shared/utils/now";
 import { listClubAdminUserIds } from "@runapace/shared/services/listClubAdminUserIds";
 import { buildNotification, fanoutNotifications } from "@runapace/shared/services/notificationService";
