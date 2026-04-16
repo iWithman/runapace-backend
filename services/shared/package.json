@@ -20,5 +20,8 @@
     "@aws-sdk/s3-request-presigner": "^3.954.0",
     "nanoid": "^5.1.6",
     "zod": "^4.2.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.21.0"
   }
 }

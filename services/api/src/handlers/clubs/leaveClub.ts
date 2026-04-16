@@ -10,9 +10,14 @@ async function countActiveMembers(clubId: string) {
     new QueryCommand({
       TableName: process.env.CLUB_MEMBERS_TABLE!,
       KeyConditionExpression: "PK = :pk",
-      ExpressionAttributeValues: { ":pk": clubMembersPK(clubId), ":active": "active" },
-      ExpressionAttributeNames: { "#status": "status" },
-      FilterExpression: "#status = :active",
+      ExpressionAttributeValues: {
+        ":pk": clubMembersPK(clubId),
+        ":active": "active"
+      },
+      ExpressionAttributeNames: {
+        "#status": "status"
+      },
+      FilterExpression: "attribute_not_exists(#status) OR #status = :active",
       Select: "COUNT"
     })
   );
@@ -36,7 +41,17 @@ export const handler = async (event: any) => {
         Key: { PK: clubPK(clubId) },
       })
     );
+
     if (!clubRes.Item) return notFound("Club not found", event);
+
+    if (clubRes.Item.ownerUserId === authed.userId) {
+      return errorJson(
+        400,
+        "OWNER_CANNOT_LEAVE",
+        "Club owner cannot leave their own club",
+        event
+      );
+    }
 
     try {
       await ddb.send(
@@ -54,7 +69,11 @@ export const handler = async (event: any) => {
                 TableName: process.env.CLUBS_TABLE!,
                 Key: { PK: clubPK(clubId) },
                 UpdateExpression: "SET memberCount = if_not_exists(memberCount, :one) + :negOne",
-                ExpressionAttributeValues: { ":negOne": -1, ":zero": 0, ":one": 1 },
+                ExpressionAttributeValues: {
+                  ":negOne": -1,
+                  ":zero": 0,
+                  ":one": 1
+                },
                 ConditionExpression:
                   "attribute_exists(PK) AND (attribute_not_exists(memberCount) OR memberCount > :zero)"
               }
@@ -85,6 +104,7 @@ export const handler = async (event: any) => {
         }
 
         const actual = await countActiveMembers(clubId);
+
         try {
           await ddb.send(
             new UpdateCommand({

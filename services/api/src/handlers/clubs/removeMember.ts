@@ -16,9 +16,14 @@ async function countActiveMembers(clubId: string) {
     new QueryCommand({
       TableName: process.env.CLUB_MEMBERS_TABLE!,
       KeyConditionExpression: "PK = :pk",
-      ExpressionAttributeValues: { ":pk": clubMembersPK(clubId), ":active": "active" },
-      ExpressionAttributeNames: { "#status": "status" },
-      FilterExpression: "#status = :active",
+      ExpressionAttributeValues: {
+        ":pk": clubMembersPK(clubId),
+        ":active": "active"
+      },
+      ExpressionAttributeNames: {
+        "#status": "status"
+      },
+      FilterExpression: "attribute_not_exists(#status) OR #status = :active",
       Select: "COUNT"
     })
   );
@@ -35,7 +40,9 @@ export const handler = async (event: any) => {
 
     const clubId = event.pathParameters?.clubId as string;
     const targetUserId = event.pathParameters?.userId as string;
-    if (!clubId || !targetUserId) return errorJson(400, "BAD_REQUEST", "Missing params", event);
+    if (!clubId || !targetUserId) {
+      return errorJson(400, "BAD_REQUEST", "Missing params", event);
+    }
 
     const authz = await requirePermission(clubId, authed.userId, "manage");
     if (!authz.ok) return forbidden("Requires owner/admin", event);
@@ -49,7 +56,10 @@ export const handler = async (event: any) => {
 
     const membership = mRes.Item as any;
     if (!membership) return notFound("User is not a member", event);
-    if (membership.role === "owner") return forbidden("Cannot remove owner", event);
+
+    if (membership.role === "owner") {
+      return forbidden("Cannot remove owner", event);
+    }
 
     const status = membership.status ?? "active";
 
@@ -68,7 +78,19 @@ export const handler = async (event: any) => {
         })
       );
 
-      return json(200, { ok: true, removedInactive: true }, event);
+      const actual = await countActiveMembers(clubId);
+
+      await ddb.send(
+        new UpdateCommand({
+          TableName: process.env.CLUBS_TABLE!,
+          Key: { PK: clubPK(clubId) },
+          UpdateExpression: "SET memberCount = :n",
+          ExpressionAttributeValues: { ":n": actual },
+          ConditionExpression: "attribute_exists(PK)"
+        })
+      );
+
+      return json(200, { ok: true, removedInactive: true, repaired: true, memberCount: actual }, event);
     }
 
     await ddb.send(
@@ -86,7 +108,11 @@ export const handler = async (event: any) => {
               TableName: process.env.CLUBS_TABLE!,
               Key: { PK: clubPK(clubId) },
               UpdateExpression: "SET memberCount = if_not_exists(memberCount, :one) + :negOne",
-              ExpressionAttributeValues: { ":negOne": -1, ":one": 1, ":zero": 0 },
+              ExpressionAttributeValues: {
+                ":negOne": -1,
+                ":one": 1,
+                ":zero": 0
+              },
               ConditionExpression:
                 "attribute_exists(PK) AND (attribute_not_exists(memberCount) OR memberCount > :zero)"
             }
@@ -95,22 +121,19 @@ export const handler = async (event: any) => {
       })
     );
 
-    const repair = event?.queryStringParameters?.repair === "1";
-    if (repair) {
-      const actual = await countActiveMembers(clubId);
-      await ddb.send(
-        new UpdateCommand({
-          TableName: process.env.CLUBS_TABLE!,
-          Key: { PK: clubPK(clubId) },
-          UpdateExpression: "SET memberCount = :n",
-          ExpressionAttributeValues: { ":n": actual },
-          ConditionExpression: "attribute_exists(PK)"
-        })
-      );
-      return json(200, { ok: true, repaired: true, memberCount: actual }, event);
-    }
+    const actual = await countActiveMembers(clubId);
 
-    return json(200, { ok: true }, event);
+    await ddb.send(
+      new UpdateCommand({
+        TableName: process.env.CLUBS_TABLE!,
+        Key: { PK: clubPK(clubId) },
+        UpdateExpression: "SET memberCount = :n",
+        ExpressionAttributeValues: { ":n": actual },
+        ConditionExpression: "attribute_exists(PK)"
+      })
+    );
+
+    return json(200, { ok: true, repaired: true, memberCount: actual }, event);
   } catch (err: any) {
     console.error("removeMember error:", err);
     return errorJson(500, "INTERNAL_ERROR", "Failed to remove member", event);

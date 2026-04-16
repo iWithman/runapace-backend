@@ -185,6 +185,23 @@ async function clubFrom(
   };
 }
 
+async function resolveClubFields(
+  clubId: string | null,
+  x: any,
+  clubsById: Map<string, any>,
+  bucket: string
+) {
+  const clubMeta = clubId ? await clubFrom(clubId, clubsById, bucket) : null;
+  const imageKey = clubMeta?.imageKey ?? x?.clubImageKey ?? null;
+  const imageUrl = imageKey ? await signPublicMediaUrl(bucket, imageKey) : null;
+
+  return {
+    clubName: clubMeta?.name ?? x?.clubName ?? null,
+    clubImageKey: imageKey,
+    clubImageUrl: imageUrl
+  };
+}
+
 function normalizeLocationLabel(loc: any): string | null {
   if (!loc) return null;
   if (typeof loc === "string") return loc;
@@ -211,7 +228,6 @@ function mkId(prefix: string, parts: (string | null | undefined)[]) {
 
 function pushUniqueActor(list: HydratedActor[], actor: HydratedActor | null) {
   if (!actor?.userId) return;
-
   const exists = list.some((a) => String(a.userId) === String(actor.userId));
   if (!exists) list.push(actor);
 }
@@ -238,6 +254,45 @@ function isRealNewMemberActivity(type: string) {
   );
 }
 
+function isMemberActivity(type: string) {
+  const t = String(type || "").toLowerCase();
+
+  return (
+    isRealNewMemberActivity(t) ||
+    t.includes("member") ||
+    t.includes("join") ||
+    t.includes("joined") ||
+    t.includes("invite") ||
+    t.includes("accepted")
+  );
+}
+
+function dedupeActivities(items: any[]) {
+  const seen = new Set<string>();
+  const out: any[] = [];
+
+  for (const x of items) {
+    const createdAt = x.createdAt || createdAtFromActSK(x.SK) || "";
+    const day = String(createdAt).slice(0, 10);
+    const type = String(x.type || "").toLowerCase();
+    const clubId = String(x.clubId || "");
+    const actorUserId = String(x.actorUserId || x.userId || "");
+    const postId = String(x.postId || "");
+    const eventId = String(x.eventId || "");
+
+    const key = isMemberActivity(type)
+      ? `member|${clubId}|${actorUserId}|${day}`
+      : x.activityId ||
+        `${type}|${clubId}|${actorUserId}|${postId}|${eventId}|${createdAt}`;
+
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(x);
+  }
+
+  return out;
+}
+
 async function buildV2Cards(
   activities: any[],
   clubsById: Map<string, any>,
@@ -248,7 +303,16 @@ async function buildV2Cards(
 
   const rollNewMembers = new Map<
     string,
-    { key: string; clubId: string; day: string; createdAtISO: string; actors: HydratedActor[] }
+    {
+      key: string;
+      clubId: string;
+      day: string;
+      createdAtISO: string;
+      actors: HydratedActor[];
+      clubName?: string | null;
+      clubImageKey?: string | null;
+      clubImageUrl?: string | null;
+    }
   >();
 
   const rollEventRsvps = new Map<
@@ -261,12 +325,25 @@ async function buildV2Cards(
       eventId: string;
       title: string | null;
       actors: HydratedActor[];
+      clubName?: string | null;
+      clubImageKey?: string | null;
+      clubImageUrl?: string | null;
     }
   >();
 
   const rollPostReacts = new Map<
     string,
-    { key: string; clubId: string; day: string; createdAtISO: string; postId: string; actors: HydratedActor[] }
+    {
+      key: string;
+      clubId: string;
+      day: string;
+      createdAtISO: string;
+      postId: string;
+      actors: HydratedActor[];
+      clubName?: string | null;
+      clubImageKey?: string | null;
+      clubImageUrl?: string | null;
+    }
   >();
 
   const pushRollups = () => {
@@ -290,10 +367,6 @@ async function buildV2Cards(
         actors: topActors,
         count: r.actors.length,
         entity: { kind: "member", id: null }
-      } as FeedCard & {
-        clubName?: string | null;
-        clubImageKey?: string | null;
-        clubImageUrl?: string | null;
       });
     }
 
@@ -320,10 +393,6 @@ async function buildV2Cards(
         actors: topActors,
         count: r.actors.length,
         entity: { kind: "event", id: r.eventId }
-      } as FeedCard & {
-        clubName?: string | null;
-        clubImageKey?: string | null;
-        clubImageUrl?: string | null;
       });
     }
 
@@ -347,10 +416,6 @@ async function buildV2Cards(
         actors: topActors,
         count: r.actors.length,
         entity: { kind: "post", id: r.postId }
-      } as FeedCard & {
-        clubName?: string | null;
-        clubImageKey?: string | null;
-        clubImageUrl?: string | null;
       });
     }
   };
@@ -362,9 +427,8 @@ async function buildV2Cards(
 
     const createdAtISO = x.createdAt || createdAtFromActSK(x.SK) || null;
     const day = createdAtISO ? String(createdAtISO).slice(0, 10) : "unknown";
-    const clubMeta = await clubFrom(clubId, clubsById, bucket);
     const actor = await actorFrom(x, usersById, bucket);
-
+    const clubFields = await resolveClubFields(clubId, x, clubsById, bucket);
     const type = String(x.type || "").toLowerCase();
 
     if (
@@ -377,23 +441,19 @@ async function buildV2Cards(
       const mediaUrls = (
         await Promise.all(mediaKeys.map((k) => signPublicMediaUrl(bucket, k)))
       ).filter(Boolean) as string[];
-      const content = x.content ?? x.contentSnippet ?? null;
 
       cards.push({
         kind: "post",
         id: x.activityId || mkId("post", [clubId, postId, createdAtISO]),
         clubId,
-        clubName: x.clubName ?? clubMeta?.name ?? null,
-        clubImageKey: x.clubImageKey ?? clubMeta?.imageKey ?? null,
-        clubImageUrl:
-          (x.clubImageKey
-            ? await signPublicMediaUrl(bucket, x.clubImageKey)
-            : null) ?? clubMeta?.imageUrl ?? null,
+        clubName: clubFields.clubName,
+        clubImageKey: clubFields.clubImageKey,
+        clubImageUrl: clubFields.clubImageUrl,
         actor,
         createdAtISO,
         route: x.route ?? `/clubs/${clubId}/post/${postId}`,
         postId,
-        content,
+        content: x.content ?? x.contentSnippet ?? null,
         mediaKeys,
         mediaUrls,
         likeCount: Number(x.likeCount ?? 0),
@@ -410,12 +470,9 @@ async function buildV2Cards(
         kind: "event",
         id: x.activityId || mkId("event", [clubId, eventId, createdAtISO]),
         clubId,
-        clubName: x.clubName ?? clubMeta?.name ?? null,
-        clubImageKey: x.clubImageKey ?? clubMeta?.imageKey ?? null,
-        clubImageUrl:
-          (x.clubImageKey
-            ? await signPublicMediaUrl(bucket, x.clubImageKey)
-            : null) ?? clubMeta?.imageUrl ?? null,
+        clubName: clubFields.clubName,
+        clubImageKey: clubFields.clubImageKey,
+        clubImageUrl: clubFields.clubImageUrl,
         actor,
         createdAtISO,
         route: x.route ?? `/clubs/${clubId}/events/${eventId}`,
@@ -428,25 +485,28 @@ async function buildV2Cards(
       continue;
     }
 
-    if (isRealNewMemberActivity(type)) {
+    if (isMemberActivity(type)) {
+      if (isOwnerBootstrapJoin(x)) continue;
+
       const k = `${clubId}:${day}:NEW_MEMBER`;
       const existing = rollNewMembers.get(k);
+
       if (!existing) {
+        const seedActors: HydratedActor[] = [];
+        pushUniqueActor(seedActors, actor);
+
         rollNewMembers.set(k, {
           key: k,
           clubId,
           day,
           createdAtISO: createdAtISO || new Date().toISOString(),
-          actors: actor ? [actor] : [],
-          clubName: x.clubName ?? clubMeta?.name ?? null,
-          clubImageKey: x.clubImageKey ?? clubMeta?.imageKey ?? null,
-          clubImageUrl:
-            (x.clubImageKey
-              ? await signPublicMediaUrl(bucket, x.clubImageKey)
-              : null) ?? clubMeta?.imageUrl ?? null
-        } as any);
+          actors: seedActors,
+          clubName: clubFields.clubName,
+          clubImageKey: clubFields.clubImageKey,
+          clubImageUrl: clubFields.clubImageUrl
+        });
       } else {
-        if (actor) existing.actors.push(actor);
+        pushUniqueActor(existing.actors, actor);
         if (createdAtISO && isoToMs(createdAtISO) > isoToMs(existing.createdAtISO)) {
           existing.createdAtISO = createdAtISO;
         }
@@ -459,7 +519,11 @@ async function buildV2Cards(
       if (eventId) {
         const k = `${clubId}:${eventId}:${day}:EVENT_RSVP`;
         const existing = rollEventRsvps.get(k);
+
         if (!existing) {
+          const seedActors: HydratedActor[] = [];
+          pushUniqueActor(seedActors, actor);
+
           rollEventRsvps.set(k, {
             key: k,
             clubId,
@@ -467,16 +531,13 @@ async function buildV2Cards(
             createdAtISO: createdAtISO || new Date().toISOString(),
             eventId,
             title: x.title ?? null,
-            actors: actor ? [actor] : [],
-            clubName: x.clubName ?? clubMeta?.name ?? null,
-            clubImageKey: x.clubImageKey ?? clubMeta?.imageKey ?? null,
-            clubImageUrl:
-              (x.clubImageKey
-                ? await signPublicMediaUrl(bucket, x.clubImageKey)
-                : null) ?? clubMeta?.imageUrl ?? null
-          } as any);
+            actors: seedActors,
+            clubName: clubFields.clubName,
+            clubImageKey: clubFields.clubImageKey,
+            clubImageUrl: clubFields.clubImageUrl
+          });
         } else {
-          if (actor) existing.actors.push(actor);
+          pushUniqueActor(existing.actors, actor);
           existing.title = existing.title ?? x.title ?? null;
           if (createdAtISO && isoToMs(createdAtISO) > isoToMs(existing.createdAtISO)) {
             existing.createdAtISO = createdAtISO;
@@ -491,23 +552,24 @@ async function buildV2Cards(
       if (postId) {
         const k = `${clubId}:${postId}:${day}:POST_REACTIONS`;
         const existing = rollPostReacts.get(k);
+
         if (!existing) {
+          const seedActors: HydratedActor[] = [];
+          pushUniqueActor(seedActors, actor);
+
           rollPostReacts.set(k, {
             key: k,
             clubId,
             day,
             createdAtISO: createdAtISO || new Date().toISOString(),
             postId,
-            actors: actor ? [actor] : [],
-            clubName: x.clubName ?? clubMeta?.name ?? null,
-            clubImageKey: x.clubImageKey ?? clubMeta?.imageKey ?? null,
-            clubImageUrl:
-              (x.clubImageKey
-                ? await signPublicMediaUrl(bucket, x.clubImageKey)
-                : null) ?? clubMeta?.imageUrl ?? null
-          } as any);
+            actors: seedActors,
+            clubName: clubFields.clubName,
+            clubImageKey: clubFields.clubImageKey,
+            clubImageUrl: clubFields.clubImageUrl
+          });
         } else {
-          if (actor) existing.actors.push(actor);
+          pushUniqueActor(existing.actors, actor);
           if (createdAtISO && isoToMs(createdAtISO) > isoToMs(existing.createdAtISO)) {
             existing.createdAtISO = createdAtISO;
           }
@@ -516,21 +578,28 @@ async function buildV2Cards(
       }
     }
 
+    const resolvedRoute = x.route ?? routeForActivity(x);
+    const isMembersRoute =
+      String(x.route || "").includes("/members") ||
+      String(x.entity?.kind || "").includes("member") ||
+      String(resolvedRoute).includes("/members");
+
+    if (isMembersRoute) {
+      continue;
+    }
+
     cards.push({
       kind: "rollup",
-      id: x.activityId || mkId("roll:generic", [clubId, createdAtISO]),
+      id: x.activityId || mkId("roll:generic", [clubId, createdAtISO, type]),
       clubId,
-      clubName: x.clubName ?? clubMeta?.name ?? null,
-      clubImageKey: x.clubImageKey ?? clubMeta?.imageKey ?? null,
-      clubImageUrl:
-        (x.clubImageKey
-          ? await signPublicMediaUrl(bucket, x.clubImageKey)
-          : null) ?? clubMeta?.imageUrl ?? null,
+      clubName: clubFields.clubName,
+      clubImageKey: clubFields.clubImageKey,
+      clubImageUrl: clubFields.clubImageUrl,
       createdAtISO,
-      route: x.route ?? routeForActivity(x),
-      rollupType: "NEW_MEMBER",
+      route: resolvedRoute,
+      rollupType: "POST_REACTIONS",
       title: "New activity",
-      subtitle: null,
+      subtitle: actor?.displayName ?? null,
       actors: actor ? [actor] : [],
       count: actor ? 1 : 0,
       entity: { kind: "member", id: actor?.userId ?? null }
@@ -724,7 +793,9 @@ export const handler = async (event: any) => {
         )
       : { Items: [] as any[] };
 
-    const invitesRaw = (invitesResp.Items || []).filter((i: any) => (i.status || "pending") === "pending");
+    const invitesRaw = (invitesResp.Items || []).filter(
+      (i: any) => (i.status || "pending") === "pending"
+    );
 
     const perClub = Math.max(3, Math.ceil(limit / Math.max(1, Math.min(6, clubIds.length || 1))));
     const maxClubsToRead = 12;
@@ -763,10 +834,10 @@ export const handler = async (event: any) => {
     });
 
     merged = merged.filter((x: any) => x?.isDeleted !== true);
-
     const mergedActiveOnly = merged.filter((x: any) => String(x?.status ?? "active") !== "deleted");
+    const mergedActiveDeduped = dedupeActivities(mergedActiveOnly);
 
-    const rawItems = mergedActiveOnly.slice(0, limit);
+    const rawItems = mergedActiveDeduped.slice(0, limit);
 
     const last = rawItems[rawItems.length - 1];
     const lastCreatedAt = last ? (last.createdAt || createdAtFromActSK(last.SK)) : null;
@@ -776,7 +847,12 @@ export const handler = async (event: any) => {
     const feedClubIds = rawItems.map((x: any) => String(x.clubId || "").trim()).filter(Boolean);
     const nextRunClubId = nextRsvp?.clubId ? String(nextRsvp.clubId) : null;
 
-    const clubsToHydrate = [...clubIds, ...inviteClubIds, ...feedClubIds, ...(nextRunClubId ? [nextRunClubId] : [])];
+    const clubsToHydrate = [
+      ...clubIds,
+      ...inviteClubIds,
+      ...feedClubIds,
+      ...(nextRunClubId ? [nextRunClubId] : [])
+    ];
 
     const clubsById = await batchGetClubsById(clubsToHydrate);
 
@@ -789,17 +865,22 @@ export const handler = async (event: any) => {
     }
 
     const allowedClubIds = new Set(Array.from(clubsById.keys()));
-    const rawItemsFiltered = rawItems.filter((x: any) => {
-      const cid = String(x?.clubId ?? "").trim();
-      return cid && allowedClubIds.has(cid) && String(x?.status ?? "active") !== "deleted";
-    });
+
+    const rawItemsFiltered = dedupeActivities(
+      rawItems.filter((x: any) => {
+        const cid = String(x?.clubId ?? "").trim();
+        return cid && allowedClubIds.has(cid) && String(x?.status ?? "active") !== "deleted";
+      })
+    );
 
     const actorIds = rawItemsFiltered
       .map((x: any) => x.actorUserId || x.userId || null)
       .filter(Boolean)
       .map(String);
 
-    const usersById = actorIds.length ? await batchGetUsersById(actorIds) : new Map<string, any>();
+    const usersById = actorIds.length
+      ? await batchGetUsersById(actorIds)
+      : new Map<string, any>();
 
     const nextRun = await normalizeNextRun(nextRsvp);
 
@@ -817,11 +898,11 @@ export const handler = async (event: any) => {
         return {
           inviteId: i.inviteId || (i.SK ? String(i.SK).replace("INVITE#", "") : null),
           clubId: clubId || null,
-          clubName: i.clubName ?? club?.name ?? null,
-          homeCity: i.homeCity ?? club?.homeCity ?? club?.city ?? null,
+          clubName: club?.name ?? i.clubName ?? null,
+          homeCity: club?.homeCity ?? club?.city ?? i.homeCity ?? null,
           role: i.role ?? "member",
-          imageKey: i.clubImageKey ?? club?.imageKey ?? null,
-          imageUrl: await signPublicMediaUrl(bucket, i.clubImageKey ?? club?.imageKey ?? null),
+          imageKey: club?.imageKey ?? i.clubImageKey ?? null,
+          imageUrl: await signPublicMediaUrl(bucket, club?.imageKey ?? i.clubImageKey ?? null),
           route: clubId && i.inviteId ? `/clubs/${String(clubId)}` : "/invites"
         };
       })

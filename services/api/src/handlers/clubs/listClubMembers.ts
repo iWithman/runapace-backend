@@ -15,6 +15,11 @@ const chunk = <T,>(arr: T[], size: number) => {
   return out;
 };
 
+function userIdFromPk(pk?: string | null) {
+  const value = String(pk ?? "");
+  return value.startsWith("USER#") ? value.slice("USER#".length) : value || null;
+}
+
 export const handler = async (event: any) => {
   const authed = requireAuth(event);
   if ((authed as any).statusCode) return authed;
@@ -51,17 +56,30 @@ export const handler = async (event: any) => {
         ":pk": pk,
         ":active": "active"
       },
-      FilterExpression: "#status = :active",
+      FilterExpression: "attribute_not_exists(#status) OR #status = :active",
       Limit: fetchLimit,
       ExclusiveStartKey: cursor
     })
   );
 
-  const memberships = ((res.Items || []) as any[]).filter((m) => !!m.userId);
+  const memberships = ((res.Items || []) as any[]).filter((m) => {
+    const resolvedUserId =
+      m.userId ??
+      userIdFromPk(m.SK);
 
-  const userIds = Array.from(new Set(memberships.map((m) => String(m.userId))));
+    return !!resolvedUserId;
+  });
+
+  const userIds = Array.from(
+    new Set(
+      memberships
+        .map((m) => m.userId ?? userIdFromPk(m.SK))
+        .filter(Boolean)
+        .map((x) => String(x))
+    )
+  );
+
   const keys = userIds.map((uid) => ({ PK: userPK(uid) }));
-
   const usersById: Record<string, any> = {};
 
   for (const batch of chunk(keys, 100)) {
@@ -71,7 +89,7 @@ export const handler = async (event: any) => {
           [process.env.USERS_TABLE!]: {
             Keys: batch,
             ProjectionExpression:
-              "userId, bibId, displayName, avatarKey, homeCity, pace, showPace, #status, deleteStatus, profileVisibility",
+              "PK, userId, bibId, displayName, avatarKey, homeCity, pace, showPace, #status, deleteStatus, profileVisibility",
             ExpressionAttributeNames: {
               "#status": "status"
             }
@@ -81,13 +99,21 @@ export const handler = async (event: any) => {
     );
 
     const users = (batchRes.Responses?.[process.env.USERS_TABLE!] || []) as any[];
-    for (const u of users) usersById[String(u.userId)] = u;
+
+    for (const u of users) {
+      const resolvedUserId = u.userId ?? userIdFromPk(u.PK);
+      if (!resolvedUserId) continue;
+      usersById[String(resolvedUserId)] = u;
+    }
   }
 
   const items = (
     await Promise.all(
       memberships.map(async (m) => {
-        const u = usersById[String(m.userId)];
+        const membershipUserId = m.userId ?? userIdFromPk(m.SK);
+        if (!membershipUserId) return null;
+
+        const u = usersById[String(membershipUserId)];
         if (!u) return null;
 
         if ((u.status ?? "active") !== "active") return null;
@@ -105,7 +131,7 @@ export const handler = async (event: any) => {
 
         return {
           clubId,
-          userId: m.userId,
+          userId: membershipUserId,
           role: m.role,
           status: m.status ?? "active",
           joinedAt: m.joinedAt ?? null,

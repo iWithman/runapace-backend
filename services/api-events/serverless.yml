@@ -58,11 +58,15 @@ provider:
     USERS_TABLE: ${cf:${self:custom.infraStack}.UsersTableName, "${self:custom.ssmPrefix}-Users-${sls:stage}"}
     CLUBS_TABLE: ${cf:${self:custom.infraStack}.ClubsTableName, "${self:custom.ssmPrefix}-Clubs-${sls:stage}"}
     CLUB_MEMBERS_TABLE: ${cf:${self:custom.infraStack}.ClubMembersTableName, "${self:custom.ssmPrefix}-ClubMembers-${sls:stage}"}
+    CLUB_FEED_TABLE: ${cf:${self:custom.infraStack}.ClubFeedTableName, "${self:custom.ssmPrefix}-ClubFeed-${sls:stage}"}
+    CLUB_ANALYTICS_DAILY_TABLE: ${cf:${self:custom.infraStack}.ClubAnalyticsDailyTableName, "${self:custom.ssmPrefix}-${sls:stage}-club-analytics-daily"}
 
     EVENTS_TABLE: ${cf:${self:custom.infraStack}.EventsTableName, "${self:custom.ssmPrefix}-Events-${sls:stage}"}
     EVENT_RSVPS_TABLE: ${cf:${self:custom.infraStack}.EventRsvpsTableName, "${self:custom.ssmPrefix}-EventRsvps-${sls:stage}"}
     EVENT_ATTENDANCE_TABLE: ${cf:${self:custom.infraStack}.EventAttendanceTableName, "${self:custom.ssmPrefix}-${sls:stage}-event-attendance"}
     EVENT_CHECKINS_TABLE: ${cf:${self:custom.infraStack}.EventCheckinsTableName, "${self:custom.ssmPrefix}-${sls:stage}-event-checkins"}
+    
+    COUNTERS_TABLE: ${cf:${self:custom.infraStack}.CountersTableName, "${self:custom.ssmPrefix}-Counters-${sls:stage}"}
 
     NOTIFICATIONS_TABLE: ${cf:${self:custom.infraStack}.NotificationsTableName, "${self:custom.ssmPrefix}-${sls:stage}-notifications"}
 
