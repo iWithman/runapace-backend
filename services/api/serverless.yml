@@ -576,3 +576,14 @@ functions:
           method: POST
           path: /clubs/{clubId}/chat/alerts/join
           authorizer: cognitoJwt
+
+  getClubChatMeta:
+    handler: src/handlers/clubChat/getClubChatMeta.handler
+    environment:
+      CLUB_MEMBERS_TABLE: ${self:provider.environment.CLUB_MEMBERS_TABLE}
+      CHAT_CONNECTIONS_TABLE: ${self:provider.environment.CHAT_CONNECTIONS_TABLE}
+    events:
+      - httpApi:
+          method: GET
+          path: /clubs/{clubId}/chat/meta
+          authorizer: cognitoJwt

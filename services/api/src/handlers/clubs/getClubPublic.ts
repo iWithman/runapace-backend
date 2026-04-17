@@ -1,16 +1,17 @@
 import { GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "@runapace/shared/db/dynamo";
 import { clubPK } from "@runapace/shared/db/keys";
-import { json, notFound } from "@runapace/shared/middleware/http";
+import { errorJson, json, notFound } from "@runapace/shared/middleware/http";
+import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
 
-const toClubDetailsDto = (item: any) => ({
+const toClubDetailsDto = async (item: any, bucket: string) => ({
   clubId: item.clubId,
   ownerUserId: item.ownerUserId,
   name: item.name,
   homeCity: item.homeCity ?? item.city ?? null,
   about: item.about ?? "",
   imageKey: item.imageKey ?? null,
-  imageUrl: item.imageUrl ?? null,
+  imageUrl: await signPublicMediaUrl(bucket, item.imageKey),
   memberCount: item.memberCount ?? 0,
   allowMemberPosts: !!item.allowMemberPosts,
   visibility: item.visibility ?? "public",
@@ -30,8 +31,11 @@ const toClubDetailsDto = (item: any) => ({
 
 export const handler = async (event: any) => {
   const clubId = String(event.pathParameters?.clubId ?? "").trim();
+  const bucket = process.env.UPLOAD_BUCKET;
 
   if (!clubId) return notFound("Club not found", event);
+
+  if (!bucket) return errorJson(500, "CONFIG_ERROR", "Missing UPLOAD_BUCKET", event);
 
   const res = await ddb.send(
     new GetCommand({
@@ -51,5 +55,6 @@ export const handler = async (event: any) => {
     return notFound("Club not found", event);
   }
 
-  return json(200, { club: toClubDetailsDto(item) }, event);
+  const club = await toClubDetailsDto(res.Item, bucket);
+  return json(200, { club }, event);
 };
