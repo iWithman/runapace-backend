@@ -1,4 +1,4 @@
-import { GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { ddb } from "@runapace/shared/db/dynamo";
 import { requireAuth } from "@runapace/shared/middleware/requireAuth";
 import { json, errorJson, notFound, badRequest } from "@runapace/shared/middleware/http";
@@ -9,7 +9,8 @@ import {
   clubMembersGsiPK,
   clubMembersGsiSK,
   clubMembersGsiPK as clubMembersGsiPk, 
-  userPK
+  userPK,
+  clubFeedPK
 } from "@runapace/shared/db/keys";
 import { nowISO } from "@runapace/shared/utils/now";
 
@@ -23,6 +24,105 @@ const inviteEmailSK = (emailLower: string) => `EMAIL#${emailLower}`;
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 const bibNorm = (s?: string | null) => (s || "").replace(/[^\d]/g, "").trim();
+
+const MEMBER_ACTIVITY_TYPES = new Set([
+  "new_member",
+  "member_joined",
+  "invite_accepted",
+  "join_request_accepted"
+]);
+
+async function findMemberJoinActivity(clubId: string, userId: string) {
+  const res = await ddb.send(
+    new QueryCommand({
+      TableName: process.env.CLUB_FEED_TABLE!,
+      KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
+      ExpressionAttributeValues: {
+        ":pk": clubFeedPK(clubId),
+        ":sk": "ACT#"
+      },
+      ScanIndexForward: false,
+      Limit: 100
+    })
+  );
+
+  return (res.Items || []).find((x: any) => {
+    const type = String(x?.type || "").toLowerCase();
+    if (!MEMBER_ACTIVITY_TYPES.has(type)) return false;
+
+    const subjectUserId =
+      x?.joinedUserId ||
+      x?.memberUserId ||
+      x?.subjectUserId ||
+      x?.targetUserId ||
+      x?.userId ||
+      null;
+
+    return String(subjectUserId) === String(userId);
+  });
+}
+
+async function upsertMemberJoinActivity(
+  clubId: string,
+  userId: string,
+  displayName: string,
+  avatarKey: string | null
+) {
+  const existing = await findMemberJoinActivity(clubId, userId);
+  const now = new Date().toISOString();
+
+  if (existing?.PK && existing?.SK) {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: process.env.CLUB_FEED_TABLE!,
+        Key: {
+          PK: existing.PK,
+          SK: existing.SK
+        },
+        UpdateExpression: `
+          SET isActive = :true,
+              leftAt = :null,
+              joinedAt = :now,
+              updatedAt = :now,
+              actorDisplayName = :name,
+              actorAvatarKey = :avatar
+        `,
+        ExpressionAttributeValues: {
+          ":true": true,
+          ":null": null,
+          ":now": now,
+          ":name": displayName,
+          ":avatar": avatarKey ?? null
+        }
+      })
+    );
+
+    return;
+  }
+
+  const activityId = `member_joined:${clubId}:${userId}`;
+
+  await ddb.send(
+    new PutCommand({
+      TableName: process.env.CLUB_FEED_TABLE!,
+      Item: {
+        PK: clubFeedPK(clubId),
+        SK: `ACT#${now}#${activityId}`,
+        activityId,
+        type: "member_joined",
+        clubId,
+        userId,
+        actorUserId: userId,
+        actorDisplayName: displayName,
+        actorAvatarKey: avatarKey ?? null,
+        joinedAt: now,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now
+      }
+    })
+  );
+}
 
 async function notifyAdminsNewMember(params: {
   clubId: string;
@@ -352,6 +452,21 @@ export const handler = async (event: any) => {
           ]
         })
       );
+
+      try {
+        await upsertMemberJoinActivity(
+          clubId,
+          authed.userId,
+          authed.displayName ?? "Runner",
+          authed.avatarKey ?? null
+        );
+      } catch (feedErr) {
+        console.error("joinClub activity upsert failed", {
+          clubId,
+          userId: authed.userId,
+          feedErr
+        });
+      }
 
       try {
         await notifyAdminsNewMember({

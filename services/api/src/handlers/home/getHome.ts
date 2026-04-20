@@ -101,10 +101,11 @@ type FeedCard =
 
 async function batchGetClubsById(clubIds: string[]) {
   const out = new Map<string, any>();
-  const uniq = Array.from(new Set(clubIds.filter(Boolean)));
+  const uniq = Array.from(new Set(clubIds.filter(Boolean).map(String)));
 
   for (let i = 0; i < uniq.length; i += 100) {
     const slice = uniq.slice(i, i + 100);
+
     const res = await ddb.send(
       new BatchGetCommand({
         RequestItems: {
@@ -116,9 +117,27 @@ async function batchGetClubsById(clubIds: string[]) {
     );
 
     const items = (res.Responses?.[process.env.CLUBS_TABLE!] ?? []) as any[];
+
     for (const it of items) {
-      if (it?.clubId) out.set(String(it.clubId), it);
-      else if (it?.PK) out.set(String(it.PK).replace("CLUB#", ""), it);
+      const id =
+        it?.clubId ||
+        (it?.PK ? String(it.PK).replace("CLUB#", "") : null);
+
+      if (id) {
+        out.set(String(id), it);
+      }
+    }
+
+    const foundIds = new Set(
+      items
+        .map((it: any) => it?.clubId || (it?.PK ? String(it.PK).replace("CLUB#", "") : null))
+        .filter(Boolean)
+        .map(String)
+    );
+
+    const missing = slice.filter((id) => !foundIds.has(String(id)));
+    if (missing.length) {
+      console.log("batchGetClubsById missing clubs", missing);
     }
   }
 
@@ -844,6 +863,7 @@ export const handler = async (event: any) => {
     const nextCursor = lastCreatedAt ? encodeCursor({ createdAt: lastCreatedAt }) : null;
 
     const inviteClubIds = invitesRaw.map((i: any) => String(i.clubId || "").trim()).filter(Boolean);
+    console.log("inviteClubIds", inviteClubIds);
     const feedClubIds = rawItems.map((x: any) => String(x.clubId || "").trim()).filter(Boolean);
     const nextRunClubId = nextRsvp?.clubId ? String(nextRsvp.clubId) : null;
 
@@ -855,6 +875,8 @@ export const handler = async (event: any) => {
     ];
 
     const clubsById = await batchGetClubsById(clubsToHydrate);
+
+    console.log("clubsById keys", Array.from(clubsById.keys()));
 
     for (const [id, club] of clubsById.entries()) {
       const status = club?.status ?? "active";
@@ -890,23 +912,35 @@ export const handler = async (event: any) => {
       (nextRun as any).clubImageUrl = await signPublicMediaUrl(bucket, c?.imageKey);
     }
 
-    const invites = await Promise.all(
-      invitesRaw.map(async (i: any) => {
-        const clubId = String(i.clubId || (i.PK ? String(i.PK).replace("CLUB#", "") : ""));
-        const club = clubId ? clubsById.get(clubId) : null;
+   const invites = await Promise.all(
+  invitesRaw.map(async (i: any) => {
+    const clubId = String(
+      i.clubId || (i.PK ? String(i.PK).replace("CLUB#", "") : "")
+    ).trim();
 
-        return {
-          inviteId: i.inviteId || (i.SK ? String(i.SK).replace("INVITE#", "") : null),
-          clubId: clubId || null,
-          clubName: club?.name ?? i.clubName ?? null,
-          homeCity: club?.homeCity ?? club?.city ?? i.homeCity ?? null,
-          role: i.role ?? "member",
-          imageKey: club?.imageKey ?? i.clubImageKey ?? null,
-          imageUrl: await signPublicMediaUrl(bucket, club?.imageKey ?? i.clubImageKey ?? null),
-          route: clubId && i.inviteId ? `/clubs/${String(clubId)}` : "/invites"
-        };
-      })
-    );
+    const imageKey = i.clubImageKey ?? null;
+
+    console.log("invite direct", {
+      inviteId: i.inviteId,
+      clubId,
+      clubName: i.clubName,
+      homeCity: i.homeCity,
+      imageKey: i.clubImageKey,
+      status: i.status
+    });
+
+    return {
+      inviteId: i.inviteId || (i.SK ? String(i.SK).replace("INVITE#", "") : null),
+      clubId: clubId || null,
+      clubName: i.clubName ?? null,
+      homeCity: i.homeCity ?? null,
+      role: i.role ?? "member",
+      imageKey,
+      imageUrl: imageKey ? await signPublicMediaUrl(bucket, imageKey) : null,
+      route: clubId ? `/clubs/${clubId}` : "/invites"
+    };
+  })
+);
 
     const cards = await buildV2Cards(rawItemsFiltered, clubsById, usersById, bucket);
 

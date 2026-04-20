@@ -6,6 +6,7 @@ import { nowISO } from "@runapace/shared/utils/now";
 import { userPK } from "@runapace/shared/db/keys";
 import { restorePendingDeleteUser } from "@runapace/shared/services/accountRestoreService";
 import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
+import { nextBibId } from "@runapace/shared/lib/bibCounter";
 
 const lower = (s?: string | null) => (s || "").trim().toLowerCase();
 
@@ -14,22 +15,8 @@ const bibPad6 = (bibId: number | null | undefined) => {
   return String(bibId).padStart(6, "0");
 };
 
-const nextBibId = async (): Promise<number> => {
-  const res = await ddb.send(
-    new UpdateCommand({
-      TableName: process.env.COUNTERS_TABLE!,
-      Key: { PK: "COUNTER#USER_BIB" },
-      UpdateExpression: "ADD #v :inc",
-      ExpressionAttributeNames: { "#v": "value" },
-      ExpressionAttributeValues: { ":inc": 1 },
-      ReturnValues: "UPDATED_NEW"
-    })
-  );
-
-  const bibId = (res.Attributes as any)?.value;
-  if (typeof bibId !== "number") throw new Error("Failed to allocate bibId");
-  return bibId;
-};
+const formatBibSortKey = (bibId: number, userId: string) =>
+  `BIB#${String(bibId).padStart(6, "0")}#USER#${userId}`;
 
 const toUserDto = (
   item: any,
@@ -110,7 +97,8 @@ export const handler = async (event: any) => {
     const existing = await ddb.send(
       new GetCommand({
         TableName: process.env.USERS_TABLE!,
-        Key: { PK: userPK(userId) }
+        Key: { PK: userPK(userId) },
+        ConsistentRead: true
       })
     );
 
@@ -161,10 +149,24 @@ export const handler = async (event: any) => {
       }
 
       let ensuredBibId =
-        typeof user.bibId === "number" ? user.bibId : null;
+        typeof user.bibId === "number" && user.bibId > 0 ? user.bibId : null;
+
+      let ensuredGsi4Pk =
+        typeof user.GSI4PK === "string" && user.GSI4PK ? user.GSI4PK : null;
+
+      let ensuredGsi4Sk =
+        typeof user.GSI4SK === "string" && user.GSI4SK ? user.GSI4SK : null;
 
       if (ensuredBibId == null) {
         ensuredBibId = await nextBibId();
+      }
+
+      if (!ensuredGsi4Pk) {
+        ensuredGsi4Pk = "MEMBERS";
+      }
+
+      if (!ensuredGsi4Sk) {
+        ensuredGsi4Sk = formatBibSortKey(ensuredBibId, userId);
       }
 
       const global = buildGlobalSearchFields({
@@ -191,11 +193,12 @@ export const handler = async (event: any) => {
               #g2sk = :g2sk,
               #g3pk = :g3pk,
               #g3sk = :g3sk,
-              #g4pk = :g4pk,
-              #g4sk = :g4sk,
               #dnl = :dnl,
               #hcl = :hcl,
-              #status = :active
+              #status = :active,
+              #bibId = if_not_exists(#bibId, :bibId),
+              #g4pk = if_not_exists(#g4pk, :g4pk),
+              #g4sk = if_not_exists(#g4sk, :g4sk)
           `,
           ExpressionAttributeNames: {
             "#lla": "lastLoginAt",
@@ -213,7 +216,8 @@ export const handler = async (event: any) => {
             "#g4sk": "GSI4SK",
             "#dnl": "displayNameLower",
             "#hcl": "homeCityLower",
-            "#status": "status"
+            "#status": "status",
+            "#bibId": "bibId"
           },
           ExpressionAttributeValues: {
             ":t": now,
@@ -226,11 +230,12 @@ export const handler = async (event: any) => {
             ":g2sk": global.GSI2SK,
             ":g3pk": global.GSI3PK,
             ":g3sk": global.GSI3SK,
-            ":g4pk": global.GSI4PK,
-            ":g4sk": global.GSI4SK,
+            ":g4pk": ensuredGsi4Pk,
+            ":g4sk": ensuredGsi4Sk,
             ":dnl": global.displayNameLower,
             ":hcl": global.homeCityLower,
-            ":active": "active"
+            ":active": "active",
+            ":bibId": ensuredBibId
           },
           ConditionExpression: "attribute_exists(PK)"
         })
@@ -238,27 +243,27 @@ export const handler = async (event: any) => {
 
       const finalUser = {
         ...user,
+        userId,
         bibId: ensuredBibId,
+        GSI4PK: ensuredGsi4Pk,
+        GSI4SK: ensuredGsi4Sk,
         emailCached: emailLower,
         phoneNumberCached: phoneNumber ?? null,
         cognitoUsername,
         lastLoginAt: now,
         updatedAt: now,
-        status: "active"
+        status: "active",
+        displayNameLower: global.displayNameLower,
+        homeCityLower: global.homeCityLower,
+        GSI2PK: global.GSI2PK,
+        GSI2SK: global.GSI2SK,
+        GSI3PK: global.GSI3PK,
+        GSI3SK: global.GSI3SK,
+        GSI1PK: emailLower ? `EMAIL#${emailLower}` : null,
+        GSI1SK: `USER#${userId}`
       };
 
-      console.log("getMe avatar debug", {
-  userId,
-  avatarKey: finalUser.avatarKey,
-  bucket
-});
-
       const avatarUrl = await signPublicMediaUrl(bucket, finalUser.avatarKey);
-
-      console.log("getMe avatar url", {
-  userId,
-  avatarUrl
-});
 
       return json(
         200,
@@ -276,44 +281,44 @@ export const handler = async (event: any) => {
     });
 
     const newUser = {
-  PK: userPK(userId),
-  userId,
-  cognitoUsername,
-  bibId,
+      PK: userPK(userId),
+      userId,
+      cognitoUsername,
+      bibId,
 
-  displayName: null,
-  displayNameLower: global.displayNameLower,
+      displayName: null,
+      displayNameLower: global.displayNameLower,
 
-  avatarKey: null,
-  about: null,
-  pace: null,
-  runTypes: [],
-  availability: [],
-  homeCity: null,
-  homeCityLower: global.homeCityLower,
+      avatarKey: null,
+      about: null,
+      pace: null,
+      runTypes: [],
+      availability: [],
+      homeCity: null,
+      homeCityLower: global.homeCityLower,
 
-  showEmail: false,
-  showPhoneNumber: false,
+      showEmail: false,
+      showPhoneNumber: false,
 
-  emailCached: emailLower,
-  phoneNumberCached: phoneNumber ?? null,
+      emailCached: emailLower,
+      phoneNumberCached: phoneNumber ?? null,
 
-  GSI1PK: emailLower ? `EMAIL#${emailLower}` : null,
-  GSI1SK: `USER#${userId}`,
+      GSI1PK: emailLower ? `EMAIL#${emailLower}` : null,
+      GSI1SK: `USER#${userId}`,
 
-  GSI2PK: global.GSI2PK,
-  GSI2SK: global.GSI2SK,
-  GSI3PK: global.GSI3PK,
-  GSI3SK: global.GSI3SK,
-  GSI4PK: global.GSI4PK,
-  GSI4SK: global.GSI4SK,
+      GSI2PK: global.GSI2PK,
+      GSI2SK: global.GSI2SK,
+      GSI3PK: global.GSI3PK,
+      GSI3SK: global.GSI3SK,
+      GSI4PK: global.GSI4PK,
+      GSI4SK: global.GSI4SK,
 
-  profileVisibility: "public",
-  status: "active",
-  createdAt: now,
-  updatedAt: now,
-  lastLoginAt: now
-};
+      profileVisibility: "public",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now
+    };
 
     await ddb.send(
       new PutCommand({
