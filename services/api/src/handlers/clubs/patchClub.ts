@@ -1,14 +1,25 @@
 import {
-  GetCommand,
   UpdateCommand,
+  GetCommand,
   QueryCommand,
-  BatchWriteCommand
+  BatchWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
+import { geohashEncode } from "@runapace/shared/utils/geo";
 import { ddb } from "@runapace/shared/db/dynamo";
-import { clubPK } from "@runapace/shared/db/keys";
+import { clubPK, userPK } from "@runapace/shared/db/keys";
 import { requireAuth } from "@runapace/shared/middleware/requireAuth";
+import {
+  badRequest,
+  forbidden,
+  json,
+  notFound,
+  errorJson,
+} from "@runapace/shared/middleware/http";
+import { validateBody } from "@runapace/shared/middleware/validate";
+import { patchClubSchema } from "@runapace/shared/schemas/club.schema";
+import { requirePermission } from "@runapace/shared/services/authzService";
+import { nowISO } from "@runapace/shared/utils/now";
 import { requireActiveUser } from "@runapace/shared/middleware/requireActiveUser";
-import { json, errorJson, notFound } from "@runapace/shared/middleware/http";
 
 async function syncPendingInvitesForClub(params: {
   clubId: string;
@@ -24,8 +35,8 @@ async function syncPendingInvitesForClub(params: {
       KeyConditionExpression: "PK = :pk AND begins_with(SK, :sk)",
       ExpressionAttributeValues: {
         ":pk": `CLUB#${clubId}`,
-        ":sk": "INVITE#"
-      }
+        ":sk": "INVITE#",
+      },
     })
   );
 
@@ -34,6 +45,8 @@ async function syncPendingInvitesForClub(params: {
   );
 
   if (!items.length) return;
+
+  const now = nowISO();
 
   for (let i = 0; i < items.length; i += 25) {
     const slice = items.slice(i, i + 25);
@@ -48,11 +61,11 @@ async function syncPendingInvitesForClub(params: {
                 clubName,
                 clubImageKey,
                 homeCity,
-                updatedAt: new Date().toISOString()
-              }
-            }
-          }))
-        }
+                updatedAt: now,
+              },
+            },
+          })),
+        },
       })
     );
   }
@@ -67,100 +80,153 @@ export const handler = async (event: any) => {
     if ((active as any).statusCode) return active;
 
     const clubId = event.pathParameters?.clubId as string;
-    if (!clubId) {
-      return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
-    }
+    if (!clubId) return errorJson(400, "BAD_REQUEST", "Missing clubId", event);
 
-    const body = JSON.parse(event.body || "{}");
+    const authz = await requirePermission(clubId, authed.userId, "manage");
+    if (!authz.ok) return forbidden("Requires owner/admin", event);
 
-    const {
-      name,
-      description,
-      imageKey,
-      homeCity,
-      city
-    } = body;
+    const body = await validateBody(event, patchClubSchema);
+    if ((body as any).statusCode) return body;
 
     const clubRes = await ddb.send(
       new GetCommand({
         TableName: process.env.CLUBS_TABLE!,
-        Key: { PK: clubPK(clubId) }
+        Key: { PK: clubPK(clubId) },
       })
     );
 
-    if (!clubRes.Item) return notFound("Club not found", event);
+    const club = clubRes.Item as any | undefined;
+    if (!club) return notFound("Club not found", event);
 
-    if (clubRes.Item.ownerUserId !== authed.userId) {
-      return errorJson(403, "FORBIDDEN", "Only owner can update club", event);
+    let ownerPlan: "free" | "pro" = "free";
+
+    if (body.allowMemberPosts !== undefined) {
+      const ownerId = String(club.ownerUserId ?? "");
+      if (!ownerId) {
+        return errorJson(
+          500,
+          "INTERNAL_ERROR",
+          "Club missing ownerUserId",
+          event
+        );
+      }
+
+      const ownerRes = await ddb.send(
+        new GetCommand({
+          TableName: process.env.USERS_TABLE!,
+          Key: { PK: userPK(ownerId) },
+          ProjectionExpression: "#ownerPlan",
+          ExpressionAttributeNames: { "#ownerPlan": "ownerPlan" },
+        })
+      );
+
+      ownerPlan = ((ownerRes.Item as any)?.ownerPlan ?? "free") as
+        | "free"
+        | "pro";
+
+      if (ownerPlan !== "pro" && body.allowMemberPosts === true) {
+        return forbidden("Requires Pro to enable member posts", event);
+      }
     }
 
-    const now = new Date().toISOString();
+    const updatedAt = nowISO();
+    const sets: string[] = ["#updatedAt = :updatedAt"];
+    const names: any = { "#updatedAt": "updatedAt" };
+    const values: any = { ":updatedAt": updatedAt };
 
-    // Build dynamic update
-    let updateExp = "SET updatedAt = :now";
-    const values: any = { ":now": now };
-    const names: any = {};
+    const setField = (key: string, val: any) => {
+      names[`#${key}`] = key;
+      values[`:${key}`] = val;
+      sets.push(`#${key} = :${key}`);
+    };
 
-    if (name !== undefined) {
-      updateExp += ", #name = :name";
-      values[":name"] = name;
-      names["#name"] = "name";
+    if (body.lat !== undefined || body.lng !== undefined) {
+      if (typeof body.lat !== "number" || typeof body.lng !== "number") {
+        return badRequest("lat and lng must both be numbers", event);
+      }
+
+      const geoHash = geohashEncode(body.lat, body.lng, 9);
+      const geoHashPrefix = geoHash.slice(0, 4);
+
+      setField("lat", body.lat);
+      setField("lng", body.lng);
+      setField("geoHash", geoHash);
+      setField("geoHashPrefix", geoHashPrefix);
+      setField("GSI_GEO_PK", `GEO#${geoHashPrefix}`);
+      setField("GSI_GEO_SK", `CLUB#${clubId}`);
     }
 
-    if (description !== undefined) {
-      updateExp += ", description = :desc";
-      values[":desc"] = description;
+    if (body.name !== undefined) {
+      setField("name", body.name);
+      setField("GSI1SK", `NAME#${String(body.name).toLowerCase()}#CLUB#${clubId}`);
     }
 
-    if (imageKey !== undefined) {
-      updateExp += ", imageKey = :imageKey";
-      values[":imageKey"] = imageKey;
+    if (body.homeCity !== undefined) {
+      setField("homeCity", body.homeCity);
+      setField("GSI1PK", `CITY#${body.homeCity}`);
     }
 
-    if (homeCity !== undefined) {
-      updateExp += ", homeCity = :homeCity";
-      values[":homeCity"] = homeCity;
+    if (body.about !== undefined) setField("about", body.about);
+    if (body.imageKey !== undefined) setField("imageKey", body.imageKey);
+    if (body.imageUrl !== undefined) setField("imageUrl", body.imageUrl);
+
+    if (body.allowMemberPosts !== undefined) {
+      setField(
+        "allowMemberPosts",
+        ownerPlan === "pro" ? !!body.allowMemberPosts : false
+      );
     }
 
-    if (city !== undefined) {
-      updateExp += ", city = :city";
-      values[":city"] = city;
+    if (body.visibility !== undefined) setField("visibility", body.visibility);
+    if (body.meetupLocation !== undefined) setField("meetupLocation", body.meetupLocation);
+    if (body.schedule !== undefined) setField("schedule", body.schedule);
+    if (body.experienceLevel !== undefined) {
+      setField("experienceLevel", body.experienceLevel ?? []);
     }
+    if (body.noDrop !== undefined) setField("noDrop", body.noDrop ?? false);
+    if (body.postRunSocial !== undefined) {
+      setField("postRunSocial", body.postRunSocial ?? null);
+    }
+    if (body.allowed !== undefined) setField("allowed", body.allowed ?? null);
 
-    await ddb.send(
+    const updateRes = await ddb.send(
       new UpdateCommand({
         TableName: process.env.CLUBS_TABLE!,
         Key: { PK: clubPK(clubId) },
-        UpdateExpression: updateExp,
+        UpdateExpression: `SET ${sets.join(", ")}`,
+        ExpressionAttributeNames: names,
         ExpressionAttributeValues: values,
-        ExpressionAttributeNames: Object.keys(names).length ? names : undefined,
-        ConditionExpression: "attribute_exists(PK)"
+        ConditionExpression: "attribute_exists(PK)",
+        ReturnValues: "ALL_NEW",
       })
     );
 
-    // 🔥 Sync invites AFTER update
+    const updatedClub = updateRes.Attributes as any;
+
     try {
       await syncPendingInvitesForClub({
         clubId,
-        clubName: name ?? clubRes.Item.name ?? null,
-        clubImageKey: imageKey ?? clubRes.Item.imageKey ?? null,
-        homeCity:
-          homeCity ??
-          city ??
-          clubRes.Item.homeCity ??
-          clubRes.Item.city ??
-          null
+        clubName: updatedClub.name ?? null,
+        clubImageKey: updatedClub.imageKey ?? null,
+        homeCity: updatedClub.homeCity ?? updatedClub.city ?? null,
       });
     } catch (err) {
       console.error("syncPendingInvitesForClub failed", {
         clubId,
-        err
+        err,
       });
     }
 
-    return json(200, { ok: true }, event);
-  } catch (err: any) {
-    console.error("updateClub error:", err);
+    return json(
+      200,
+      {
+        ok: true,
+        club: updatedClub,
+      },
+      event
+    );
+  } catch (err) {
+    console.error("patchClub error:", err);
     return errorJson(500, "INTERNAL_ERROR", "Failed to update club", event);
   }
 };
