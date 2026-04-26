@@ -15,6 +15,7 @@ import {
   clubChatPK,
   clubMembersPK,
   userPK,
+  clubPK
 } from "@runapace/shared/db/keys";
 import { requireClubMember } from "@runapace/shared/middleware/requireClubMember";
 import { signPublicMediaUrl } from "@runapace/shared/services/publicMediaService";
@@ -73,14 +74,25 @@ async function getSenderProfile(userId: string) {
 
 async function getClubSummary(clubId: string) {
   try {
-    if (!process.env.CLUBS_TABLE) return undefined;
+    if (!process.env.CLUBS_TABLE) {
+      console.warn("[ws-send] Missing CLUBS_TABLE");
+      return undefined;
+    }
 
     const res = await ddb.send(
       new GetCommand({
         TableName: process.env.CLUBS_TABLE,
-        Key: { PK: `CLUB#${clubId}` },
+        Key: { PK: clubPK(clubId) },
       })
     );
+
+    console.log("[ws-send] club summary", {
+      clubId,
+      found: !!res.Item,
+      name: res.Item?.name,
+      clubName: res.Item?.clubName,
+      title: res.Item?.title,
+    });
 
     return res.Item as any | undefined;
   } catch (err) {

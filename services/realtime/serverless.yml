@@ -22,6 +22,7 @@ provider:
     USERS_TABLE: ${cf:runapace-infra-${sls:stage}.UsersTableName, "${self:custom.ssmPrefix}-Users-${sls:stage}"}
     NOTIFICATIONS_TABLE: ${cf:runapace-infra-${sls:stage}.NotificationsTableName, "${self:custom.ssmPrefix}-${sls:stage}-notifications"}
     UPLOAD_BUCKET: ${cf:runapace-infra-${sls:stage}.UploadBucketName}
+    CLUBS_TABLE: ${cf:runapace-infra-${sls:stage}.ClubsTableName, "${self:custom.ssmPrefix}-Clubs-${sls:stage}"}
 
   iam:
     role:
